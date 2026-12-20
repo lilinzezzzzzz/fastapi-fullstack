@@ -37,17 +37,27 @@ WHERE id = :id AND version = :expected_version;
 - 关键区内包含不可重复执行的外部副作用。
 - 业务要求进入关键区后必须独占执行，不能到提交时才发现失败。
 
-项目现状：当前仓库没有通用乐观锁 helper。新增时应优先把版本字段放在具体业务模型上，并在 DAO / Service 层通过条件更新和受影响行数判断冲突，不要在 Controller 中直接拼接更新逻辑。
+项目现状：当前仓库没有通用乐观锁 helper。新增时应优先把版本字段放在具体业务模型上，并在 DAO / Service 层通过条件更新和受影响行数判断冲突，不要在 Router 中直接拼接更新逻辑。
 
 ## 数据库悲观锁
 
 悲观锁假设冲突需要提前阻塞或失败。项目内已有的通用实现是 `ScopedOperationLockService`，底层通过 `scoped_operation_locks` 唯一身份行上的 `SELECT ... FOR UPDATE` 获取 PostgreSQL 行锁：
 
-- 模型：[`internal/models/scoped_operation_lock.py`](../../internal/models/scoped_operation_lock.py)
-- DAO：[`internal/dao/scoped_operation_lock.py`](../../internal/dao/scoped_operation_lock.py)
-- Service：[`internal/services/scoped_operation_lock.py`](../../internal/services/scoped_operation_lock.py)
+- 模型：[`app/models/scoped_operation_lock.py`](../../backend/app/models/scoped_operation_lock.py)
+- DAO：[`app/dao/scoped_operation_lock.py`](../../backend/app/dao/scoped_operation_lock.py)
+- Service：[`app/services/scoped_operation_lock.py`](../../backend/app/services/scoped_operation_lock.py)
 
-它的语义是：
+**启用前先准备表。** 核心和现有示例的默认迁移均不创建 `scoped_operation_locks`。
+只导入模型或获取 Service 不会建表。启用时按以下步骤操作。
+
+1. 在消费方的 metadata 工厂中，将 `ScopedOperationLock` 对应的表复制到该应用独立的 metadata。
+   不要为单一消费者扩充共享核心表集合。复用核心迁移历史的示例若要独有此表，应先建立单独的迁移历史。
+2. 按[迁移指南](database_migrations.md#开发结构变更)在所属历史追加 revision，核对
+   `(operation_scope, resource_key)` 唯一约束和审计列，在专用 PostgreSQL 库完成升级与结构检查。
+3. 先验证两个事务竞争同一资源时的等待或失败，以及提交和回滚后的释放，再启用调用方。
+   仓库的[竞争测试](../../backend/tests/orm/test_migrations_integration.py)单独为测试建表，不能代替消费方迁移。
+
+锁的行为如下。
 
 - `LockMode.WAIT` 使用 `SELECT ... FOR UPDATE`，等待锁释放。
 - `LockMode.TRY` 使用 `SELECT ... FOR UPDATE NOWAIT`，拿不到锁时返回 `False`。
@@ -86,8 +96,7 @@ SQLite 没有对应的行锁语义，调用该 helper 会明确失败。锁与 s
 
 项目内 Redis 锁由 `RedisClient.acquire_lock()` 和 `RedisClient.release_lock()` 提供：
 
-- 实现：[`pkg/redis/client.py`](../../pkg/redis/client.py)
-- 当前业务使用：[`internal/cache/agent_action.py`](../../internal/cache/agent_action.py)
+- 实现：[`pkg/redis/client.py`](../../backend/pkg/redis/client.py)
 
 获取锁使用 Redis `SET key identifier NX PX expire_ms`。释放锁使用 Lua 脚本先比较 owner identifier，再删除 key，避免误删其他调用方已重新获取的锁。
 

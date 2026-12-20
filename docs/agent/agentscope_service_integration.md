@@ -1,6 +1,8 @@
 # AgentScope 2.0 Agent Service 接入方案
 
-当前项目接入 AgentScope 2.0 的主线是嵌入官方 Agent Service，而不是自建
+> 历史设计，未落地。下文环境、依赖及后台管理器示意基于拆分前架构，当前不提供 AgentScope 安装组。
+
+原方案接入 AgentScope 2.0 的主线是嵌入官方 Agent Service，而不是自建
 `/kb-copilot/chat`、`/chat/stream`、自定义 SSE 协议或单独的 AgentScope runtime glue。
 
 状态：文档方案已确定，代码暂未实施。
@@ -24,7 +26,7 @@
 
 不再作为主线的内容：
 
-- 不新增 `internal/controllers/api/agentscope_kb.py` 这类自造 chat controller。
+- 不新增 `app/routers/api/agentscope_kb.py` 这类自造 chat Router。
 - 不新增 `/v1/agentscope/kb-copilot/*` 作为首版 HTTP contract。
 - 不把 AgentScope event 重新映射为项目自定义 SSE 协议作为主路径。
 - 不让 AgentScope tool 直接访问 ORM、Redis、Milvus、Celery 或 mock 常量。
@@ -33,15 +35,13 @@
 
 当前项目已有以下边界，AgentScope Service 接入必须复用或避开：
 
-- 进程入口由 `entrypoints/api.py` 导出 `internal.app.create_app()` 创建的 FastAPI app。
-- `internal/app.py` 负责路由、中间件和 lifespan；基础设施初始化发生在主应用 lifespan。
+- 进程入口由 `entrypoints/api.py` 导出 `app.main.create_app()` 创建的 FastAPI app。
+- `app/main.py` 负责路由、中间件和 lifespan；基础设施初始化发生在主应用 lifespan。
 - `/v1` 默认 token 认证，`/v1/public` 无认证，`/v1/internal` 签名认证。
-- 配置由 `internal/config.py` 管理，`APP_ENV` 只在仓库根目录 `.env` 维护；应用据此加载
-  `configs/app.{APP_ENV}.toml`，凭据从 `.secrets` 独立读取，两类字段不允许相互覆盖。
+- 各应用通过 `app/config.py` 读取自身的 `configs/app.toml` 和 `.secrets`。
 - `.secrets` 只用于敏感值，例如 `AES_SECRET`、`JWT_SECRET`、`DB_PASSWORD`、
   `REDIS_PASSWORD`、LLM provider API key；文档和日志不能泄露真实值。
-- 当前配置回显会按 `.secrets` 中的敏感 key 做掩码；`config_echo.reveal_secrets=true`
-  只允许本地临时诊断。
+- 不回显配置原文或凭据。
 - Redis 已用于 token metadata、业务缓存、Endpoint Guard 动态规则等能力；AgentScope 复用 Redis
   时需要明确 DB 和 key TTL 策略。
 - `runtime/` 已被 `.gitignore` 忽略，适合作为本地 workspace 运行目录。
@@ -61,14 +61,14 @@
 - AgentScope 官方 OpenAPI、REST resource、SSE stream 和前端协议保持一致。
 - 后续可单独替换 AgentScope 的 credential、provider、workspace manager 和 tool factory。
 
-实现时在 `internal/app.py` 中新增独立注册函数，例如：
+实现时在 `app/main.py` 中新增独立注册函数，例如：
 
 ```python
 def register_agentscope_service(app: FastAPI) -> None:
     if not settings.agentscope.service_enabled:
         return
 
-    from internal.infra.agentscope_service import create_agentscope_service_app
+    from app.infra.agentscope_service import create_agentscope_service_app
 
     agentscope_app = create_agentscope_service_app()
     app.mount(settings.agentscope.service_prefix, agentscope_app)
@@ -105,7 +105,7 @@ close_background_task_manager()
 - 使用 `AsyncExitStack` 管理 AgentScope lifespan，确保 AgentScope 内部资源在主应用关闭时先退出。
 - 不手动调用 AgentScope 内部 manager 的私有初始化逻辑，只进入官方 FastAPI app lifespan。
 - 如果 AgentScope 创建自己的 Redis connection pool，关闭由 AgentScope lifespan 负责；不要复用后又重复关闭项目
-  `internal.infra.redis` 的连接池，除非明确传入外部 connection pool 并接管生命周期。
+  `app.infra.redis` 的连接池，除非明确传入外部 connection pool 并接管生命周期。
 
 ## 5. 配置设计
 
@@ -128,15 +128,15 @@ class Settings(BaseSettings):
 配置文件落点：
 
 - `agentscope.service_enabled`、`agentscope.service_prefix`、workspace 路径、TTL、Redis DB
-  这类非敏感配置放在 `configs/app.{APP_ENV}.toml`。
-- 真实 API key、token、password 不放在 `configs/app.{APP_ENV}.toml`，只放 `.secrets` 或由 AgentScope
+  这类非敏感配置放在 `configs/app.toml`。
+- 真实 API key、token、password 不放在 `configs/app.toml`，只放 `.secrets` 或由 AgentScope
   官方 `Credential` 资源管理。
 - `agentscope.redis_db` 不配置时复用 `redis.db`；如果担心 key 混用，使用独立 DB。
 - `agentscope.storage_key_ttl_seconds` 默认为 `None`，表示 AgentScope 资源不自动过期；demo
   环境可以设置 TTL，生产环境需要根据会话保留策略单独确认。
 - `agentscope.service_prefix` 必须以 `/` 开头，建议禁止配置为 `/` 或尾部带 `/`，避免吞掉主应用路由或产生重复路径。
 
-`configs/app.test.toml` / `configs/app.local.toml` 建议示例：
+`configs/app.toml` 建议示例：
 
 ```toml
 [agentscope]
@@ -151,7 +151,7 @@ workspace_ttl_seconds = 3600
 `.secrets` 建议：
 
 - 保留现有 `AES_SECRET`、`JWT_SECRET`、`DB_PASSWORD`、`REDIS_PASSWORD`、LLM provider API key 设计，
-  不写入 `APP_ENV`。
+  不写入环境选择字段。
 - 不新增非敏感 AgentScope 开关到 `.secrets`。
 - 如果未来需要全局 AgentScope provider key，应使用明确命名的 secret key，并说明它是系统级凭证；
   多用户凭证优先走 AgentScope 官方 Credential API。
@@ -285,7 +285,7 @@ GET/POST/DELETE /v1/agentscope/workspace/skill
    订阅官方 session SSE 流，接收事件、回放和后台工具结果。
 ```
 
-项目业务 controller 不重写这些路径；业务前端应按 AgentScope 官方 contract 调用。
+项目业务 router 不重写这些路径；业务前端应按 AgentScope 官方 contract 调用。
 
 ## 9. 知识库运维能力的保留方式
 
@@ -367,7 +367,7 @@ AgentScope 官方 Agent Service 支持 credential schema 和 provider model card
 仅适用于 demo 或系统级 Agent：
 
 - 复用 `llm.default_provider`、`llm.<provider>.base_url`、`llm.<provider>.model` 与 `.secrets` 中的 provider API key。
-- API key 仍放 `.secrets`，不可写入 `configs/app.{APP_ENV}.toml`、日志、workspace 或 AgentScope message。
+- API key 仍放 `.secrets`，不可写入 `configs/app.toml`、日志、workspace 或 AgentScope message。
 - 文档必须说明这是系统级凭证，不代表多租户用户自带 credential。
 - 如果 provider adapter 暴露为 AgentScope model card，不得把 secret 作为 schema default 返回给客户端。
 
@@ -434,7 +434,7 @@ AgentScope 子应用使用官方响应结构，不包 `BaseResponse[T]`。但外
 
 ```bash
 uv run pytest tests/api/test_agentscope_service_mount.py tests/config/test_config.py -q
-uv run ruff check internal/infra/agentscope_service.py internal/app.py internal/config.py tests/api/test_agentscope_service_mount.py tests/config/test_config.py
+uv run ruff check app/infra/agentscope_service.py app/main.py app/config.py tests/api/test_agentscope_service_mount.py tests/config/test_config.py
 ```
 
 真实聊天流程额外要求：
@@ -448,8 +448,8 @@ uv run ruff check internal/infra/agentscope_service.py internal/app.py internal/
 ### Phase 1：官方 Agent Service 嵌入
 
 - 新增配置字段。
-- 新增 `internal/infra/agentscope_service.py`。
-- `internal/app.py` 按配置 mount `/v1/agentscope`。
+- 新增 `app/infra/agentscope_service.py`。
+- `app/main.py` 按配置 mount `/v1/agentscope`。
 - 主应用 lifespan 显式进入 AgentScope lifespan。
 - 覆盖 `get_current_user_id`。
 - 补充 mount、认证、lifespan、配置测试。

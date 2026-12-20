@@ -419,7 +419,7 @@ assert estimate_tokens(prompt) <= INPUT_BUDGET
 
 ```text
 用户偏好：回答优先中文，保留必要英文术语。
-项目规则：Controller 不直接操作数据库，写操作通过 Service/DAO。
+项目规则：Router 不直接操作数据库，写操作通过 Service/DAO。
 历史决策：Agent prompt 不全量塞历史消息，而是通过 context packer 动态装配。
 ```
 

@@ -1,8 +1,11 @@
 # Agent 打断与原 run 恢复技术设计
 
-状态：已实施，待补充集成验证。核心执行协议、存储、受管理接口和配置均已落地，并有可运行测试；
-PostgreSQL 并发 / 多实例、真实客户端断连与部署 shutdown 预算尚未在对应环境验证，因此计划仍留在
-`pending/`。本文档前面的章节是设计基线，实施进度、证据与未验证条件见第 9、10 节。
+> 以下业务路径和命令为原拆分阶段记录。完整实现见本地 agent-assistant 的 `reference/full-implementation` 标签。原验收缺口继续保留。
+
+状态为已实施，部署环境验收待补。本机 PostgreSQL 并发领取、旧执行权失效、双进程真实 SSE 断连和恢复已在
+[架构计划阶段 4C](../completed/BACKEND_ARCHITECTURE_REFACTOR_EXECUTION_PLAN.md)复验。
+部署 shutdown 预算和真实 SDK 取消仍待验证，计划保留在 `pending/`。
+第 9、10 节保留原实施阶段的环境和命令，最新启动与复现步骤以助手 README（历史路径 `../../backend/examples/apps/ai_assistant/README.md`）为准。
 
 ## 1. 目标与范围
 
@@ -18,16 +21,16 @@ PostgreSQL 并发 / 多实例、真实客户端断连与部署 shutdown 预算�
 
 ## 2. 当前实现与差距
 
-以下是代码现状；后续章节均为目标设计。
+以下记录方案制定时的实现与差距，后续章节说明目标设计。
 
 | 现状 | 实现证据 | 对恢复的影响 |
 | --- | --- | --- |
-| 执行器每次创建空状态，从步骤 0 开始 | [ReActAgent.run_events](../../pkg/agents/react.py) | 缺少可加载的执行现场和恢复入口 |
-| 非流式 Service 创建 run、加载历史，结束后保存所有步骤 | [订单 Service](../../internal/services/agents/order.py)、[会话 Service](../../internal/services/agents/conversation.py) | 历史消息不是 checkpoint，运行中缺少持久化进度 |
-| 订单、支付流式路径未接入会话存储 | [支付 Service](../../internal/services/agents/payment.py) | SSE 断开后没有恢复基础 |
-| 流包装器传播取消，单 chunk 等待上限为 70 秒 | [Controller](../../internal/controllers/api/agent.py)、[stream 工具](../../internal/utils/stream.py) | 取消不负责保存现场 |
-| 开票确认独立执行，绕过 LLM | [OrderService](../../internal/services/order.py) | 不能作为 ReAct 恢复实现 |
-| run/step 已有稳定 ID 和步骤唯一约束 | [模型](../../internal/models/agent_conversation.py) | 可以复用现有实体，避免建立第二套运行记录 |
+| 执行器每次创建空状态，从步骤 0 开始 | [ReActAgent.run_events](../../backend/pkg/agents/react.py) | 缺少可加载的执行现场和恢复入口 |
+| 非流式 Service 创建 run、加载历史，结束后保存所有步骤 | 订单 Service（历史路径 `../../backend/examples/apps/ai_assistant/services/agents/order.py`）、会话存储（历史路径 `../../backend/examples/apps/ai_assistant/services/agents/storage.py`） | 历史消息不是 checkpoint，运行中缺少持久化进度 |
+| 订单、支付流式路径未接入会话存储 | 支付 Service（历史路径 `../../backend/examples/apps/ai_assistant/services/agents/payment.py`） | SSE 断开后没有恢复基础 |
+| 流包装器传播取消，单 chunk 等待上限为 70 秒 | Controller（历史路径 `../../backend/examples/apps/ai_assistant/routers/api/agent.py`）、[stream 工具](../../backend/app/utils/stream.py) | 取消不负责保存现场 |
+| 开票确认独立执行，绕过 LLM | OrderService（历史路径 `../../backend/examples/apps/ai_assistant/services/order.py`） | 不能作为 ReAct 恢复实现 |
+| run/step 已有稳定 ID 和步骤唯一约束 | 模型（历史路径 `../../backend/examples/apps/ai_assistant/models/agent_conversation.py`） | 可以复用现有实体，避免建立第二套运行记录 |
 
 本设计不把已完成的历史方案文档改写为当前实现；实施进度由本文末尾 checklist 管理。
 
@@ -333,7 +336,7 @@ Redis、Milvus 或真实客户端断连实验。
 
 ## 10. 交付、回滚与未验证条件
 
-仓库当前以全新建库为基线，建库和结构变更统一由 `migrations/versions/` 管理，不维护建库 SQL 快照。
+助手以全新建库为基线，建库和结构变更由 `examples/apps/ai_assistant/migrations/versions/` 管理，不维护建库 SQL 快照。
 结构变更应新增 Alembic revision，并同步 ORM 与测试；不自动接管已有数据库。
 若上线对象已有数据，另行补充 additive migration、表规模、锁影响、混合版本与回滚演练；本设计没有这类环境证据。
 旧 run 不回填虚构 checkpoint，不允许从审计反推执行现场。

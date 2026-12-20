@@ -1,5 +1,7 @@
 # Celery PostgreSQL 状态机设计
 
+> 历史资料。下文业务路径、命令与结果对应拆分前的本地 4A 快照，当前仓库不再提供该应用。参见[拆分记录](../../plans/completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)。
+
 本文档描述当前 `celery_task_record` contract。该实现以 PostgreSQL 为任务事实源，Celery Broker 只负责消息投递，
 不使用 result backend 推断业务状态。
 
@@ -14,8 +16,8 @@
   表示旧 Worker 是否仍在产生外部副作用未知；最终 `FAILED` / `CANCELLED` 必须等 fence 到期且业务核对完成后再写入。
 - `cancel_allowed` 是运行中任务的取消门禁；进入不可取消阶段后由持有 `execution_token` 的 Worker CAS 为 `false`。
 
-`celery_task_record` 的建表和升级由 `migrations/versions/` 管理，并与
-`internal.models.celery_task.CeleryTaskRecord` 保持一致；测试通过 Alembic 生成 SQL 或执行迁移验证结构。
+`celery_task_record` 的建表和升级由任务应用迁移（旧路径 `../../backend/examples/apps/celery_tasks/migrations/versions/`）管理，并与
+`examples.apps.celery_tasks.models.CeleryTaskRecord` 保持一致；测试通过 Alembic 生成 SQL 或执行迁移验证结构。
 使用方式见 [数据库迁移指南](../development/database_migrations.md)。
 
 ## 状态机
@@ -88,11 +90,15 @@ ORPHANED
 6. Broker 调用抛异常时，只把仍为 `SUBMITTING` 的记录更新为 `FAILED/BROKER_PUBLISH_FAILED`；若 Worker 已抢先
    claim，则保留数据库当前状态。
 
+API 的任务状态查询只读取 PostgreSQL。发布端不创建 Redis 结果订阅，因此发布失败不会残留订阅，
+成功后释放返回对象也无需在事件循环里同步取消订阅。此设置仅作用于 API 生产者，消息仍要求 Worker 保存结果。
+公共 `CeleryClient.async_submit()` 保留返回 `AsyncResult` 的契约。
+
 ## 执行门禁
 
 每次 delivery 生成新的 `execution_token`。claim 使用单条条件更新：
 
-- 匹配 `record_id + task_name + scope`；
+- 匹配 `record_id + task_name + scope + payload_hash`；
 - 当前状态必须是 `SUBMITTING` 或 `QUEUED`；
 - 写入 `RUNNING`、`execution_token`、`cancel_allowed = true` 和 `hard_deadline_at`；
 - 原子递增 `attempt_count`。
@@ -104,7 +110,7 @@ ORPHANED
 
 ## 协作取消
 
-`POST /celery-tasks/{record_id}/cancel` 先提交数据库状态，再 best-effort 调用：
+`POST /v1/celery-tasks/{record_id}/cancel` 先提交数据库状态，再 best-effort 调用：
 
 ```python
 await celery_client.async_revoke(task_id, terminate=False)
@@ -150,6 +156,8 @@ Reconciler 只收敛数据库状态，不重新发布消息，也不能保证 de
 idempotency_enabled = true
 execution_deadline_grace_seconds = 30
 queue_start_timeout_seconds = 300
+redis_connect_timeout_seconds = 2
+redis_socket_timeout_seconds = 3
 publish_confirm_timeout_seconds = 30
 publish_reconciler_interval_seconds = 10
 orphan_fence_seconds = 300
@@ -168,11 +176,14 @@ task_max_payload_bytes = 262144
 - `celery.orphan_fence_seconds > 0`
 - `celery.reconciler_queue` 不能为空
 
+Broker 与结果库的 Redis 连接、套接字超时均须以正整数秒配置。发布和撤销超时不能证明消息未到达，
+仍按主库状态决定后续处理。配置升级与重试范围见任务应用说明（旧路径 `../../backend/examples/apps/celery_tasks/README.md#redis-超时与升级`）。
+
 ## API contract
 
 - `POST /v1/celery-tasks/idempotent-sum/create`
 - `GET /v1/celery-tasks/{record_id}`
 - `POST /v1/celery-tasks/{record_id}/cancel`
 
-创建接口可能返回 `SUBMITTING`、`QUEUED` 或 `RUNNING`，取决于 Broker 回写和快速 Worker claim 的竞态结果。查询接口
+创建接口返回登记或发布确认时观察到的状态，快速执行或重复请求也可能返回终态。查询接口
 返回 queue、attempt、`cancel_allowed`、deadline、fence、开始/结束时间以及脱敏错误字段。

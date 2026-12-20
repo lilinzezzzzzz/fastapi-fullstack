@@ -1,21 +1,13 @@
 # 认证模块使用指南
 
-## 概述
-
-本项目使用基于 Redis 的 Token 认证机制，而非 JWT。Token 存储在 Redis 中，支持：
-
-- 用户登录/登出
-- Token 自动过期（默认 30 分钟）
-- 用户元数据缓存
-- Token 列表管理（支持批量登出）
+[认证路由](../../backend/app/routers/api/auth.py)通过 FastAPI 依赖校验 Token。核心登录和注册允许匿名访问，
+当前用户和登出要求有效会话。其他业务路由按实际挂载的依赖决定认证方式，内部签名独立校验。
 
 ## API 端点
 
-### 1. 用户登录
+### 登录与注册
 
-**端点**: `POST /v1/auth/login`
-
-**请求体**:
+`POST /v1/auth/login` 的请求体如下。`POST /v1/auth/register` 还需提供 `phone`，注册成功即建立会话。
 
 ```json
 {
@@ -24,124 +16,95 @@
 }
 ```
 
-**响应**:
+未删除的密码账号按用户名唯一，未删除用户的非空手机号唯一。无密码第三方账号允许昵称相同，
+空手机号不参与唯一性比较。注册在主库预查，再由[唯一索引](../development/database_migrations.md#账号唯一性升级)处理并发竞争。
+软删除释放相应名称和手机号，恢复旧账号前应先核对是否已被占用。
+
+注册先提交主库，再签发 Redis 会话。若账号已创建但会话写入未获确认，接口返回 `50300`，
+不返回令牌，并提示稍后使用原账号登录。不要自动重新注册或删除已创建的账号。
+并非每个 `50300` 都表示账号已创建，主库写入阶段也可能失败。
+
+两个端点使用相同的成功响应。下文令牌均为示意值。
 
 ```json
 {
-  "user": {
-    "id": 1,
+  "code": 20000,
+  "message": "",
+  "data": {
+    "user": {
+      "id": "00000000-0000-7000-8000-000000000001",
+      "name": "testuser",
+      "phone": "13800138000"
+    },
+    "token": "tk_example"
+  }
+}
+```
+
+### 获取当前用户
+
+`GET /v1/auth/me` 和登出接口均接受裸令牌或 Bearer 格式。
+
+```text
+Authorization: Bearer tk_example
+```
+
+[认证服务](../../backend/app/services/auth.py)从会话提取用户 ID，从主库读取有效用户，将 `username`
+映射为 `name`。接口复用同一次查询，只返回以下公开字段。请求传入的用户 ID 和登录时缓存的资料均无法覆盖当前结果。
+
+```json
+{
+  "code": 20000,
+  "message": "",
+  "data": {
+    "id": "00000000-0000-7000-8000-000000000001",
     "name": "testuser",
     "phone": "13800138000"
-  },
-  "token": "tk_abc123def456..."
+  }
 }
 ```
 
-**说明**:
+### 登出
 
-- Token 有效期为 30 分钟
-- Token 会存储在 Redis 中，key 格式：`token:{token}`
-- 用户的 token 列表也会存储，key 格式：`token_list:{user_id}`
-
----
-
-### 2. 用户登出
-
-**端点**: `POST /v1/auth/logout`
-
-**请求头**:
-
-```text
-Authorization: Bearer tk_abc123def456...
-```
-
-**响应**:
+`POST /v1/auth/logout` 撤销请求中携带的会话，其他会话继续有效。成功响应如下。
 
 ```json
 {
-  "message": "登出成功"
+  "code": 20000,
+  "message": "",
+  "data": {"message": "登出成功"}
 }
 ```
 
-**说明**:
+### 认证失败
 
-- 从 Redis 删除 token
-- 从用户的 token 列表中移除该 token
+读取 HTTP 200 响应中的 `code` 判断结果。认证失败时 `data` 为 `null`，`message` 提供错误说明。
 
----
+| 业务码 | 触发条件 |
+| --- | --- |
+| `40000` | 请求参数无效或注册用户名、手机号冲突。错误提示不返回提交值 |
+| `40001` | 缺少令牌、会话无效或已过期、用户不存在或已软删除 |
+| `50300` | 注册、签发会话或校验身份时数据库或 Redis 不可用 |
 
-### 3. 获取当前用户信息
+## Redis 会话
 
-**端点**: `GET /v1/auth/me`
+服务用 `secrets.token_hex(16)` 生成随机令牌并加上 `tk_` 前缀。
+[认证缓存](../../backend/app/cache/auth.py)对每个新令牌使用一个
+`{app.name}:{app.environment}:auth:token:{token}` 键，通过单次 `SET ... EX` 写入 JSON 元数据和
+`auth.access_token.expire_seconds` 指定的有效期。新记录包含 `session_version = 2`、用户 ID、
+登录时的用户名、手机号和创建时间。校验只读取该键，再从主库确认有效用户。登出删除当前会话键，
+不会撤销同一用户的其他会话。新令牌不再追加到用户列表。
 
-**请求头**:
+**升级与回退。** 没有版本标记的旧记录仍须通过 `LPOS` 命中
+`{app.name}:{app.environment}:auth:token_list:{user_id}`，避免旧版双写失败留下的孤立记录变成有效会话。
+未知版本拒绝认证。旧会话仍可能存在时保留 `LPOS` 权限。新旧实例不宜混用，旧进程不识别新版单键会话，
+应按同一身份范围统一切换。回退后新版令牌无法在旧进程上使用，用户需重新登录。
 
-```text
-Authorization: Bearer tk_abc123def456...
-```
+旧列表不会自动消失。待所有旧进程停止签发、最后一批旧会话超过其最长有效期，并确认无需回退后，
+可在核实目标与获得清理授权后按应用和环境分批清理旧列表。应用不会自动扫描或删除这些键。
+前缀防止误用，有访问控制要求时还需隔离 Redis 实例和凭据。
 
-**响应**:
-
-```json
-{
-  "id": 1,
-  "name": "testuser",
-  "phone": "13800138000"
-}
-```
-
-**说明**:
-
-- 通过 auth 中间件自动验证 token
-- 从上下文获取 user_id
-- TODO: 可从数据库或缓存获取完整用户信息
-
----
-
-## Redis 数据结构
-
-### Token 存储
-
-```text
-Key: token:{token_value}
-Type: String (JSON)
-Value: {
-  "id": 1,
-  "username": "testuser",
-  "phone": "13800138000",
-  "created_at": 1234567890
-}
-TTL: 1800 秒 (30 分钟)
-```
-
-### 用户 Token 列表
-
-```text
-Key: token_list:{user_id}
-Type: List
-Value: ["token1", "token2", ...]
-```
-
----
-
-## 实现细节
-
-### Token 生成
-
-```python
-def generate_token() -> str:
-    """生成随机 token"""
-    return f"tk_{uuid.uuid4().hex}"
-```
-
-### Token 验证流程
-
-1. Auth 中间件拦截请求
-2. 从 Redis 读取 token 对应的用户元数据
-3. 检查 token 是否在用户的 token 列表中
-4. 验证通过后，将 user_id 设置到上下文中
-
-### 密码验证
+## 密码验证
 
 密码哈希统一由 `pkg.security.Hasher` 实现，`UserService` 负责用户与注册流程：
 
@@ -156,11 +119,11 @@ def generate_token() -> str:
 
 ## 安全建议
 
-1. **密码存储**: 使用 bcrypt/argon2 加密
-2. **HTTPS**: 生产环境必须使用 HTTPS
-3. **Token 刷新**: 可实现 refresh token 机制
-4. **限流**: 对登录接口添加限流保护
-5. **审计日志**: 记录登录/登出操作日志
+1. 密码仅保留经 bcrypt 计算的哈希
+2. 生产环境使用 HTTPS
+3. 定义会话有效期与刷新策略
+4. 对登录接口添加限流保护
+5. 记录登录和登出操作，避免写入原始令牌、密码或手机号
 
 ---
 

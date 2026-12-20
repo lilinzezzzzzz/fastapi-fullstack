@@ -37,7 +37,7 @@ KB / Document / Chunk 管理后台
 ### 1.1 目标
 
 - 新增 `KnowledgeBase`、`KnowledgeDocument`、`KnowledgeChunk`、`KnowledgeIndexTask` ORM 模型。
-- 新增对应 DAO、Service、DTO、Schema 和 Controller。
+- 新增对应 DAO、Service、DTO、Schema 和 Router。
 - 提供 KB / Document / Chunk 的基础管理 API。
 - 支持分页、批量写入 chunk、状态更新、任务查询和基础统计。
 - 任务表支持 parse、embedding、rebuild、delete vectors 和 quality check 等异步任务状态追踪。
@@ -59,9 +59,9 @@ KB / Document / Chunk 管理后台
 ## 2. 推荐目录
 
 ```text
-internal/models/knowledge_base.py
-internal/dao/knowledge_base.py
-internal/services/kb/
+app/models/knowledge_base.py
+app/dao/knowledge_base.py
+app/services/kb/
   __init__.py
   admin.py
   documents.py
@@ -69,9 +69,9 @@ internal/services/kb/
   index_tasks.py
   diagnostics.py
   scope.py
-internal/services/dto/knowledge_base.py
-internal/schemas/knowledge_base.py
-internal/controllers/api/knowledge_base.py
+app/services/dto/knowledge_base.py
+app/schemas/knowledge_base.py
+app/routers/api/knowledge_base.py
 migrations/versions/<revision>_knowledge_base.py
 tests/api/test_knowledge_base.py
 tests/services/test_knowledge_base.py
@@ -83,8 +83,8 @@ tests/dao/test_knowledge_base.py
 - ORM：`KnowledgeBase`、`KnowledgeDocument`、`KnowledgeChunk`、`KnowledgeIndexTask`
 - DAO：`KnowledgeBaseDao`、`KnowledgeDocumentDao`、`KnowledgeChunkDao`、`KnowledgeIndexTaskDao`
 - Service：`KbAdminService`、`KbDocumentService`、`KbChunkService`、`KbIndexTaskService`、`KbScopeService`
-- DTO：放在 `internal/services/dto/knowledge_base.py`
-- Schema：放在 `internal/schemas/knowledge_base.py`
+- DTO：放在 `app/services/dto/knowledge_base.py`
+- Schema：放在 `app/schemas/knowledge_base.py`
 
 ## 3. 数据模型
 
@@ -533,8 +533,8 @@ API 规则：
 
 - GET 只读，路径使用资源名，不加 `get` / `list` 动词。
 - POST 写操作必须把动作放在路径末尾，例如 `create`、`update`、`disable`、`batch-create`。
-- Controller 使用 `BaseResponse[T]` / `BaseListResponse[T]`。
-- Controller 不直接访问 DAO、Redis、Milvus、Celery。
+- Router 使用 `BaseResponse[T]` / `BaseListResponse[T]`。
+- Router 不直接访问 DAO、Redis、Milvus、Celery。
 - 请求 schema 做字段长度、枚举和分页校验。
 - 资源归属、状态流转、幂等和任务投递在 Service。
 - 列表接口必须分页。

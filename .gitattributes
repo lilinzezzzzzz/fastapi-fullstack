@@ -113,12 +113,12 @@ poetry.lock text eol=lf linguist-generated
 ###############################################################################
 
 .gitattributes  export-ignore
-.gitignore      export-ignore
+/.gitignore     export-ignore
 .editorconfig   export-ignore
 .github/        export-ignore
 .vscode/        export-ignore
 .idea/          export-ignore
-Dockerfile      export-ignore
+/Dockerfile     export-ignore
 docker-compose.yml export-ignore
-tests/          export-ignore
+/tests/         export-ignore
 docs/           export-ignore

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../backend"
+if [ "${1:-}" = "--app" ]; then
+    case "${2:-}" in
+        core) ;;
+        *) echo "Expected --app core" >&2; exit 2 ;;
+    esac
+    shift 2
+fi
+exec uv run --no-sync python -m entrypoints.deploy "$@"
