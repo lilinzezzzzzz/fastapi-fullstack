@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import TYPE_CHECKING, Literal, overload
 
 from libs.oss.base import _STORAGE_REGISTRY, BaseStorage, StorageType, register_storage
@@ -10,11 +12,11 @@ if TYPE_CHECKING:
 @overload
 def get_storage_class(
     storage_type: Literal[StorageType.ALIYUN],
-) -> type["AliyunOSSBackend"]: ...
+) -> type[AliyunOSSBackend]: ...
 
 
 @overload
-def get_storage_class(storage_type: Literal[StorageType.S3]) -> type["S3Backend"]: ...
+def get_storage_class(storage_type: Literal[StorageType.S3]) -> type[S3Backend]: ...
 
 
 @overload
@@ -41,4 +43,4 @@ def get_storage_class(storage_type: StorageType) -> type[BaseStorage]:
     )
 
 
-__all__ = ["BaseStorage", "StorageType", "register_storage", "get_storage_class"]
+__all__ = ["BaseStorage", "StorageType", "get_storage_class", "register_storage"]

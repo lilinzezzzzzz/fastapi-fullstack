@@ -28,7 +28,7 @@ class EncryptionAlgorithm(StrEnum):
     # 将来可以在这里添加 SM4 = "sm4"
 
 
-_ALGORITHM_REGISTRY: dict[EncryptionAlgorithm, type["BaseCryptoUtil"]] = {}
+_ALGORITHM_REGISTRY: dict[EncryptionAlgorithm, type[BaseCryptoUtil]] = {}
 
 
 def register_algorithm(algo: EncryptionAlgorithm):
@@ -59,12 +59,10 @@ class BaseCryptoUtil(ABC):
     @abstractmethod
     def encrypt(self, plain_text: str) -> str:
         """加密"""
-        pass
 
     @abstractmethod
     def decrypt(self, cipher_text: str) -> str:
         """解密"""
-        pass
 
 
 # =========================================================
@@ -95,12 +93,11 @@ def get_crypto_class(algo: EncryptionAlgorithm) -> type[BaseCryptoUtil]:
     return crypto_class
 
 
+# 加密接口、注册函数与具体实现
 __all__ = [
-    # 核心接口
+    "AESCipher",
     "BaseCryptoUtil",
     "EncryptionAlgorithm",
-    "register_algorithm",
     "get_crypto_class",
-    # 具体实现
-    "AESCipher",
+    "register_algorithm",
 ]

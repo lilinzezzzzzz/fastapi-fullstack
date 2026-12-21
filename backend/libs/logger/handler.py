@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import sys
 from datetime import timezone as dt_timezone
 from enum import StrEnum
@@ -110,7 +112,7 @@ class LoggerHandler:
 
     def setup(
         self, *, write_to_file: bool = False, write_to_console: bool = True
-    ) -> "loguru.Logger":
+    ) -> loguru.Logger:
         """
         应用配置并初始化系统日志。
         注意：setup 不再接收配置参数，而是使用 __init__ 中保存的属性。

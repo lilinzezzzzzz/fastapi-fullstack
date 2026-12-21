@@ -96,14 +96,13 @@ async def test_update_strictness(user_dao, db_session):
     await user_dao.insert(user)
 
     # 1. 测试 MutableJSON 追踪（在同一个事务中修改并提交）
-    async with db_session() as session:
-        async with session.begin():
-            db_user = await session.get(User, user.id)
-            # 修改 JSON 内部字段 (验证 MutableJSON)
-            db_user.info["login_count"] = 1
-            db_user.info["last_login"] = "today"
-            db_user.username = "bob_updated"
-            # 事务结束时自动 commit
+    async with db_session() as session, session.begin():
+        db_user = await session.get(User, user.id)
+        # 修改 JSON 内部字段 (验证 MutableJSON)
+        db_user.info["login_count"] = 1
+        db_user.info["last_login"] = "today"
+        db_user.username = "bob_updated"
+        # 事务结束时自动 commit
 
     # 2. 验证变更已持久化
     reloaded = await user_dao.query_by_primary_id(user.id)

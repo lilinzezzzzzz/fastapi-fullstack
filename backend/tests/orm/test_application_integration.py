@@ -79,7 +79,7 @@ async def test_sequential_lifespan_including_failure(
     _run(root, "alembic", "upgrade", "head")
 
     @asynccontextmanager
-    async def fail() -> AsyncGenerator[None, None]:
+    async def fail() -> AsyncGenerator[None]:
         raise RuntimeError("synthetic startup failure")
         yield
 

@@ -57,6 +57,7 @@ def run_alembic(
         ],
         cwd=PROJECT_ROOT,
         env=env,
+        check=False,
         capture_output=True,
         text=True,
         timeout=30,
@@ -66,7 +67,7 @@ def run_alembic(
 @pytest_asyncio.fixture
 async def postgres_engine(
     postgres_project: Path, postgres_endpoint: tuple[int, str]
-) -> AsyncGenerator[AsyncEngine, None]:
+) -> AsyncGenerator[AsyncEngine]:
     config = tomllib.loads(
         (postgres_project / "configs/app.toml").read_text(encoding="utf-8"),
     )["db"]
@@ -95,7 +96,7 @@ def model_metadata() -> MetaData:
 @pytest_asyncio.fixture
 async def orm_engine(
     postgres_engine: AsyncEngine,
-) -> AsyncGenerator[AsyncEngine, None]:
+) -> AsyncGenerator[AsyncEngine]:
     """在同一个一次性容器中另建数据库，独立构造 ORM 的期望结构。"""
     async with postgres_engine.connect() as connection:
         await connection.execution_options(isolation_level="AUTOCOMMIT")
@@ -819,7 +820,7 @@ async def test_local_registration_race_and_duplicate_upgrade(
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
     dao = UserDao(session_provider=sessions)
     service = UserService(dao)
-    first = dict(username="alice", phone="13800000001")
+    first = {"username": "alice", "phone": "13800000001"}
     second = (
         dict(first, username="bob")
         if field == "phone"

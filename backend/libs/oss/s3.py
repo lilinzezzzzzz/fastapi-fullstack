@@ -56,7 +56,7 @@ class S3Backend(BaseStorage):
                     self.client.upload_fileobj(data_stream, self.bucket_name, path, ExtraArgs=extra_args)
 
             except ClientError as e:
-                raise Exception(f"S3 Upload failed: {str(e)}") from e
+                raise Exception(f"S3 Upload failed: {e!s}") from e
 
         await anyio_run_in_thread(_sync_upload)
 

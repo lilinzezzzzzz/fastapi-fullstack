@@ -27,8 +27,8 @@ __all__ = [
     "BaseIdentityProvider",
     "ExternalIdentityProfile",
     "IdentityProviderRegistry",
-    "IdentityProviderUnavailable",
     "IdentityProviderType",
+    "IdentityProviderUnavailable",
     "WeChatConfig",
     "WeChatIdentityProvider",
 ]

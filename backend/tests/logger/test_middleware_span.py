@@ -241,7 +241,7 @@ def _find_record_prefix(
 
 
 @pytest.fixture
-def configured_logger(tmp_path: Path) -> Generator[Path, None, None]:
+def configured_logger(tmp_path: Path) -> Generator[Path]:
     previous_logger = logger_module._logger
     previous_manager = logger_module._logger_manager
     base_log_dir = tmp_path / "logs"
@@ -303,7 +303,7 @@ async def middleware_client(
     middleware_modules: tuple[ModuleType, ModuleType],
     tracing_runtime: InMemorySpanExporter,
     monkeypatch: pytest.MonkeyPatch,
-) -> AsyncGenerator[AsyncClient, None]:
+) -> AsyncGenerator[AsyncClient]:
     internal_auth_module, recorder_module = middleware_modules
     async with AsyncClient(
         transport=ASGITransport(
@@ -1061,7 +1061,7 @@ async def test_stream_failure_does_not_start_a_second_response_and_clears_contex
 
     @app.get("/stream")
     async def stream() -> StreamingResponse:
-        async def chunks() -> AsyncGenerator[bytes, None]:
+        async def chunks() -> AsyncGenerator[bytes]:
             yield b"partial"
             raise RuntimeError("stream failed")
 

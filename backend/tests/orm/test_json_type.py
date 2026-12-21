@@ -141,12 +141,11 @@ async def test_json_mutable_tracking(db_session):
     await persist_json_model(db_session, model)
 
     # 修改 JSON 字段
-    async with db_session() as session:
-        async with session.begin():
-            result = await session.get(JsonModel, model.id)
-            result.config["count"] = 1  # MutableDict 追踪
-            result.config["new_key"] = "added"
-            result.tags.append("new_tag")  # MutableList 追踪
+    async with db_session() as session, session.begin():
+        result = await session.get(JsonModel, model.id)
+        result.config["count"] = 1  # MutableDict 追踪
+        result.config["new_key"] = "added"
+        result.tags.append("new_tag")  # MutableList 追踪
 
     # 验证变更已持久化
     async with db_session() as session:

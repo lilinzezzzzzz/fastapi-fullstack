@@ -51,7 +51,7 @@ async def ping() -> ResponsePayload:
 async def stream_events() -> StreamingResponse:
     """立即发送首事件，随后定时发送注释心跳。断连或停机时结束当前生成器。"""
 
-    async def events() -> AsyncGenerator[str, None]:
+    async def events() -> AsyncGenerator[str]:
         completed = False
         try:
             yield "event: started\ndata: ready\n\n"

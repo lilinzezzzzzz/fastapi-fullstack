@@ -39,7 +39,7 @@ async def _span_scope(
     *,
     span_kind: SpanKind,
     attributes: Mapping[str, AttributeValue] | None,
-) -> AsyncGenerator[Span, None]:
+) -> AsyncGenerator[Span]:
     if not is_tracing_enabled():
         yield _NOOP_SPAN
         return

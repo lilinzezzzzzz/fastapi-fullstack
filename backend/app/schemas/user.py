@@ -23,7 +23,7 @@ class UserRegisterReqSchema(BaseModel):
 class UserLoginRespSchema(BaseModel):
     """用户登录响应"""
 
-    user: "UserDetailSchema"
+    user: UserDetailSchema
     token: str = Field(..., description="访问令牌")
 
 

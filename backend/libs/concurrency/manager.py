@@ -1,5 +1,6 @@
 import random
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from math import inf
@@ -181,13 +182,11 @@ class AnyioTaskHandler:
             try:
                 return func()
             finally:
-                try:
+                # 事件循环已退出时，绑定该循环的额度也不再被使用。
+                with suppress(anyio.RunFinishedError):
                     anyio.from_thread.run_sync(
                         self._thread_limiter.release_on_behalf_of, borrower
                     )
-                except anyio.RunFinishedError:
-                    # 事件循环已退出，绑定该循环的额度也不再被使用。
-                    pass
 
         try:
             return await anyio_run_in_thread(

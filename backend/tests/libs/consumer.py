@@ -179,11 +179,11 @@ async def embedder() -> None:
         return httpx2.Response(200, json={"data": [{"index": 0, "embedding": [1.0]}]})
 
     transport = httpx2.AsyncClient(transport=httpx2.MockTransport(handle))
-    async with AsyncOpenAI(api_key="test", http_client=transport) as sdk:
-        async with OpenAIEmbeddingsClient(
-            model="sample", dimension=1, client=sdk
-        ) as client:
-            assert await client.embed_text(text="test") == [1.0]
+    async with (
+        AsyncOpenAI(api_key="test", http_client=transport) as sdk,
+        OpenAIEmbeddingsClient(model="sample", dimension=1, client=sdk) as client,
+    ):
+        assert await client.embed_text(text="test") == [1.0]
     assert transport.is_closed
 
 

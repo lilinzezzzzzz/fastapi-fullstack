@@ -82,7 +82,7 @@ def orjson_dumps_bytes(obj: Any, *, default: Any = None, option: int | None = No
         return orjson.dumps(obj, default=handler, option=final_option)
     except Exception as e:
         # 包装异常，提供更清晰的上下文
-        raise ValueError(f"JSON Serialization Failed: {str(e)} - Type: {type(obj)}") from e
+        raise ValueError(f"JSON Serialization Failed: {e!s} - Type: {type(obj)}") from e
 
 
 def orjson_dumps(obj: Any, *, default: Any = None, option: int | None = None) -> str:
@@ -104,4 +104,4 @@ def orjson_loads(obj: JsonInputType) -> Any:
     try:
         return orjson.loads(obj)
     except Exception as e:
-        raise ValueError(f"JSON Deserialization Failed: {str(e)}") from e
+        raise ValueError(f"JSON Deserialization Failed: {e!s}") from e

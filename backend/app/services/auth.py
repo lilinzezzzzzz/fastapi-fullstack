@@ -20,7 +20,7 @@ from libs.redis import RedisOperationError
 
 
 @contextmanager
-def _auth_storage() -> Generator[None, None, None]:
+def _auth_storage() -> Generator[None]:
     """屏蔽驱动异常中的连接信息、查询参数与会话凭据。"""
     try:
         yield

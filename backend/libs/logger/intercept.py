@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import inspect
 import logging
 from copy import copy
@@ -10,7 +12,7 @@ if TYPE_CHECKING:
 class InterceptHandler(logging.Handler):
     """将标准 logging 记录转发到注入的 Loguru logger，不配置输出目标。"""
 
-    def __init__(self, logger: "Logger") -> None:
+    def __init__(self, logger: Logger) -> None:
         super().__init__()
         self._logger = logger
 

@@ -13,9 +13,9 @@ from app.infra.redis.connection import (
 )
 
 __all__ = [
-    "redis_client",
-    "init_async_redis",
     "close_async_redis",
-    "reset_async_redis",
     "get_redis",
+    "init_async_redis",
+    "redis_client",
+    "reset_async_redis",
 ]

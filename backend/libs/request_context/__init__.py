@@ -132,7 +132,7 @@ def get_trace_id() -> str:
 
     if not is_valid_trace_id(trace_id):
         raise LookupError(
-            f"trace_id is invalid or not set, current value: {repr(trace_id)}"
+            f"trace_id is invalid or not set, current value: {trace_id!r}"
         )
 
     return trace_id

@@ -39,6 +39,7 @@ def run_cli(root: Path, *args: str, success: bool = True) -> str:
     proc = subprocess.run(
         [sys.executable, "-E", "-s", *command],
         cwd=root,
+        check=False,
         capture_output=True,
         text=True,
         env={"HOME": str(root), "PATH": os.defpath},

@@ -122,7 +122,7 @@ class TestSmartDecimal:
         """测试整数输入 -> 内部转 Decimal"""
         model = DemoModel(score=100)
         assert isinstance(model.score, Decimal)
-        assert model.score == Decimal("100")
+        assert model.score == Decimal(100)
 
         json_data = json.loads(model.model_dump_json())
         assert json_data['score'] == 100.0
@@ -331,7 +331,7 @@ class TestLazyProxy:
         proxy = lazy_proxy(lambda: target)
 
         with pytest.raises(AttributeError, match="missing"):
-            getattr(proxy, "missing")
+            _ = proxy.missing
 
     @pytest.mark.parametrize("keyword", ["unexpected", "__type__"])
     def test_lazy_proxy_rejects_keyword_options(self, keyword: str) -> None:

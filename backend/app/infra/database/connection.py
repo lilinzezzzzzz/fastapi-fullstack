@@ -193,7 +193,7 @@ def reset_async_db() -> None:
 
 
 @asynccontextmanager
-async def get_session(autoflush: bool = True) -> AsyncGenerator[AsyncSession, None]:
+async def get_session(autoflush: bool = True) -> AsyncGenerator[AsyncSession]:
     """获取主库 session，事务由调用方控制，退出时等待 session 关闭。"""
     async with _session_scope(_session_maker, autoflush) as session:
         yield session
@@ -202,7 +202,7 @@ async def get_session(autoflush: bool = True) -> AsyncGenerator[AsyncSession, No
 @asynccontextmanager
 async def get_read_session(
     autoflush: bool = True,
-) -> AsyncGenerator[AsyncSession, None]:
+) -> AsyncGenerator[AsyncSession]:
     """获取只读池 session，未配置副本时使用主库。"""
     maker = _read_session_maker if _read_session_maker is not None else _session_maker
     async with _session_scope(maker, autoflush) as session:
@@ -213,7 +213,7 @@ async def get_read_session(
 async def _session_scope(
     maker: async_sessionmaker[AsyncSession] | None,
     autoflush: bool,
-) -> AsyncGenerator[AsyncSession, None]:
+) -> AsyncGenerator[AsyncSession]:
     if maker is None:
         raise RuntimeError("Database is not initialized. Call init_async_db() first.")
     session = maker()

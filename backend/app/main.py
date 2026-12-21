@@ -222,7 +222,7 @@ def register_middleware(app: FastAPI) -> None:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     settings: Settings = _app.state.config
     init_settings(settings)
     cleanup = AsyncExitStack()

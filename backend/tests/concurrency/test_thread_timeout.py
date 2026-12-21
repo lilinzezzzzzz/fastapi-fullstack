@@ -26,7 +26,7 @@ class ControlledJob:
 
 
 @pytest.fixture
-def job() -> Generator[ControlledJob, None, None]:
+def job() -> Generator[ControlledJob]:
     worker = ControlledJob()
     try:
         yield worker

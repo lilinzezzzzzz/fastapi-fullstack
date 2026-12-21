@@ -292,7 +292,7 @@ class BaseDao[T: ModelMixin]:
         self,
         *,
         autoflush: bool = True,
-    ) -> AsyncGenerator[AsyncSession, None]:
+    ) -> AsyncGenerator[AsyncSession]:
         """创建新的主库 session 和事务；组合操作须显式传递此 session。"""
         async with (
             self._session_provider(autoflush=autoflush) as session,
@@ -304,7 +304,7 @@ class BaseDao[T: ModelMixin]:
     async def _write_session(
         self,
         session: AsyncSession | None,
-    ) -> AsyncGenerator[AsyncSession, None]:
+    ) -> AsyncGenerator[AsyncSession]:
         """借用调用方 session；未提供时创建并管理独立事务。"""
         if session is not None:
             yield session

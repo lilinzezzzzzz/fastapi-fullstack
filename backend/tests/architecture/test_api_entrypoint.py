@@ -29,6 +29,7 @@ def _run_entrypoint(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[s
             "UVICORN_WORKERS": "3",
             "UVICORN_RELOAD": "true",
         },
+        check=False,
         capture_output=True,
         text=True,
         timeout=10,

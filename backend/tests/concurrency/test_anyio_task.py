@@ -40,7 +40,7 @@ def get_process_id() -> int:
 
 
 @asynccontextmanager
-async def _manager_scope() -> AsyncGenerator[AnyioTaskHandler, None]:
+async def _manager_scope() -> AsyncGenerator[AnyioTaskHandler]:
     mgr = AnyioTaskHandler()
     mgr.max_queue = 100
     await mgr.start()

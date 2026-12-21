@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unicodedata
 from collections import defaultdict
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import opencc
@@ -81,18 +81,18 @@ def normalize_pinyin_token(token: str) -> str:
     return "".join(char for char in normalized if "a" <= char <= "z")
 
 
-@lru_cache(maxsize=None)
+@cache
 def is_simplified_name_char(char: str) -> bool:
     """保留简体字和简繁同形字，过滤可直接映射到其他简体字的繁体候选。"""
     return _T2S_CONVERTER.convert(char) == char
 
 
-@lru_cache(maxsize=None)
+@cache
 def char_frequency(char: str) -> float:
     return zipf_frequency(char, "zh")
 
 
-@lru_cache(maxsize=None)
+@cache
 def canonical_pinyin(char: str) -> str:
     tokens = lazy_pinyin(char, errors="default")
     if not tokens:
@@ -100,7 +100,7 @@ def canonical_pinyin(char: str) -> str:
     return normalize_pinyin_token(tokens[0])
 
 
-@lru_cache(maxsize=None)
+@cache
 def heteronym_tokens(char: str) -> tuple[str, ...]:
     raw_tokens = pinyin(
         char,

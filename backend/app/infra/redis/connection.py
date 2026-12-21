@@ -64,7 +64,6 @@ def init_async_redis() -> None:
 
 async def close_async_redis() -> None:
     """关闭 Redis 连接"""
-    global _raw_redis, _redis_pool, _redis_client
 
     # 客户端使用显式共享池，不持有独占连接。连接池由本模块唯一负责关闭。
     try:
@@ -84,7 +83,7 @@ def reset_async_redis() -> None:
 
 
 @asynccontextmanager
-async def get_redis() -> AsyncGenerator[Redis, None]:
+async def get_redis() -> AsyncGenerator[Redis]:
     """
     Redis Session 获取上下文管理器
     """
