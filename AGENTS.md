@@ -8,7 +8,8 @@
 - 本仓库是 fastapi-fullstack 脚手架，提供 FastAPI 后端和可独立复用的 Python 库；运行方式与依赖版本以
   `backend/README.md`、`backend/pyproject.toml`、`backend/uv.lock` 和现有 entrypoint 为准。前端仅预留说明。
 - 实验 API 放在 `backend/examples/api/` 的独立 demo app，不挂回常规入口；生产运行时代码不得依赖 `backend/examples/`。
-- 计划状态与历史记录遵循 `plans/AGENTS.md`；已实现但仍有验收缺口的计划不能视为完成。
+- 计划状态与归档遵循 `plans/AGENTS.md`。Git 跟踪计划索引、规则和 `plans/pending/`。
+  `plans/completed/` 和 `plans/history/` 仅在本地保留。公开文档、构建、测试和运行入口不得依赖本地归档。
 - `backend/app/` 承载应用装配和业务实现，可以依赖 `backend/libs/`；`backend/libs/` 是可复用基础包，不得反向依赖
   `backend/app/`。通用工具按子模块从 `libs.utils` 导入，包根不预加载可选 SDK。
 - 修改现有能力时优先沿用相邻代码的 Router / Service / DAO / Cache / Schema / Infra 边界，
@@ -27,10 +28,20 @@
 - 缓存 key/TTL、Celery task name/queue、向量 collection schema、公开 API 字段和持久化格式均按兼容性
   contract 处理；修改时同步受影响的实现、测试和必要文档。
 
+## 本地资料保护
+
+- `plans/completed/`、`plans/history/`、`runtime/split-baselines/` 和 `runtime/legacy-root-config/`
+  保存本地归档、源码快照或配置原件。Git 忽略规则不提供删除或覆盖保护。不得按缓存或临时产物清理这些目录。
+- 清理前核对精确路径并预演。未经用户明确授权，禁止删除、覆盖上述资料或对其父目录执行覆盖这些路径的批量清理。
+  查阅历史优先使用 `git show`。切换版本或恢复文件前检查目标版本的同名路径，保护本地独有内容。
+- 配置原件可能含真实凭据。恢复目录仅所有者可访问，文件仅所有者可读写。不得加入版本库、镜像、日志或测试副本。
+
 ## 配置与安全
 
 - `backend/app/config.py` 统一按入口注入的应用根和模型加载 `configs/app.toml` 与 `.secrets`。
   身份由 `app.name` 和 `app.environment` 声明。禁止使用工作目录、旧文件名或 shell 配置兜底。
+  核心本地文件为 `backend/configs/app.toml` 和 `backend/.secrets`，HTTP 示例使用自己的应用根。
+  不在仓库根维护 `configs/` 或应用凭据。运行文件仅在本地保留，Git 只跟踪配置和凭据模板。
   根 `.env` 仅供 Compose 编排。通过 `BACKEND_CONFIG_DIR` 选择同一发布目录，部署与在线迁移共用
   `scripts/deploy` 核验独立发布清单、实际展开结果和只读挂载。
 - 非敏感运行参数必须在环境配置中声明，凭据只能放在所属应用的 `.secrets` 允许的字段中；不得提交或记录真实

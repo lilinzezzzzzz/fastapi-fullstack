@@ -2,6 +2,7 @@
 .env
 .secrets
 **/configs/app.toml
+**/configs/app.*.toml
 !.secrets.example
 !**/configs/app.example.toml
 !**/configs/app.prod.example.toml

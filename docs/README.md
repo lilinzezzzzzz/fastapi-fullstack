@@ -23,6 +23,7 @@ Celery 任务状态、幂等、取消和后台收敛机制相关文档。
 [新增可选组件](../backend/libs/README.md#新增可选组件)或[HTTP 示例](../backend/examples/README.md)。
 
 - [uv 工作流最佳实践指南](development/uv_use_guide.md)
+- [从 agent-backend 迁移到 fastapi-fullstack](development/fastapi_fullstack_migration.md)
 - [数据库迁移指南](development/database_migrations.md)
 - [数据库连接生命周期与事务锁归属](development/database_lifecycle.md)
 - [Python `@dataclass` 实战指南](development/dataclass_use_guide.md)
@@ -41,12 +42,9 @@ Celery 任务状态、幂等、取消和后台收敛机制相关文档。
 - [OpenTelemetry 上下文传播与 OTLP 上报机制](opentelemetry/opentelemetry_context_and_otlp.md)
 - [当前项目 OpenTelemetry 接入与可观测性数据持久化](opentelemetry/project_integration_and_persistence.md)
 
-## `../plans/`
+## 开发计划
 
-按实施状态归档的开发计划，完整索引见 [开发计划索引](../plans/README.md)。
-
-- [未完成计划](../plans/pending/README.md)
-- [已完成计划](../plans/completed/README.md)
+[待办计划](../plans/pending/README.md)列出本仓当前工作。计划归档方式见[开发计划索引](../plans/README.md)。
 
 ## `agent/`
 
