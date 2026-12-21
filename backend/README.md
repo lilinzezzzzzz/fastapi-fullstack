@@ -83,6 +83,10 @@ uv run --locked --group dev python -m pytest -m "not integration" tests/api test
 
 ### 2. 准备配置
 
+以下命令在 `backend/` 中执行。Git 只跟踪 `configs/app.example.toml` 和 `.secrets.example` 模板。
+从旧版升级时，先按[迁移指南](../docs/development/fastapi_fullstack_migration.md#本地配置迁移)核对旧配置。
+`APP_ENV` 不再选择配置文件，应用也不会读取仓库根的 `configs/` 或 `.secrets`。
+
 仅在空白副本中从模板创建文件，已有文件请逐项核对。正式使用前填写独立的高熵 JWT 密钥、数据库及缓存凭据。PostgreSQL 要求非空密码，读库未指定密码时继承主库。
 `AES_SECRET` 在使用 `ENC(...)` 密码时必填。不要提交运行文件或打印模型内容。
 
@@ -253,18 +257,9 @@ reload 父进程不读取应用配置；详见[日志部署文档](../docs/loggi
 
 ## 版本迁移
 
-| 原导入 | 当前导入 |
-| --- | --- |
-| `pkg.toolkit.*` | `libs.utils.*`，精简项见[去留表](../plans/completed/FASTAPI_FULLSTACK_LIBS_MIGRATION_PLAN.md#3a-按职责精简工具) |
-| 其他保留的 `pkg.*` | `libs.*` |
-| `app.utils.signature` | `app.infra.signature` |
-| `app.utils.stream` | `app.core.stream` |
-
-请同步修改动态导入、测试替换和目录复制清单。只导入所需的工具子模块，包根不加载可选 SDK。
-
-旧实现位于本仓 `b0f85dd:backend/pkg/agents/`。已退出 `pkg.agents`、托管运行、Checkpoint 和工具重放，
-没有替代执行器。恢复历史状态需要匹配的业务版本与存储协议。即使没有传入 runtime，旧执行器也可能为
-IDEMPOTENT 工具提供 `_agent_tool_call_id`，模型的 `call_id` 不能替代此业务幂等键。
+公共包从 `pkg` 迁到 `libs`，保留的工具从 `libs.utils` 子模块导入。旧导入路径已移除。
+请按[迁移指南](../docs/development/fastapi_fullstack_migration.md)核对导入、已移除的工具和旧 Agent 协议。
+部署升级时请[保留原运行身份](../README.md#现有环境升级)，避免已有会话和动态规则失效。
 
 ## 项目结构
 

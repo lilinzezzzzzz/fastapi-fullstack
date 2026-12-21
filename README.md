@@ -8,7 +8,7 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 | 启动核心 API | [后端配置与启动](backend/README.md#快速开始) |
 | 查找路由、业务实现或公共包 | [HTTP 路由](backend/app/routers/)、[业务服务](backend/app/services/)、[基础库](backend/libs/) |
 | 运行 HTTP 示例 | [示例索引](backend/examples/README.md) |
-| 了解数据库迁移与应用运行约束 | [技术文档](docs/README.md)、[重构验收记录](plans/completed/BACKEND_ARCHITECTURE_REFACTOR_EXECUTION_PLAN.md) |
+| 了解数据库迁移与应用运行约束 | [数据库迁移指南](docs/development/database_migrations.md)、[技术文档](docs/README.md) |
 
 旧版 Agent 执行器及恢复协议仅供历史参考，见[迁移说明](backend/README.md#版本迁移)。
 
@@ -27,8 +27,9 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 ./scripts/backend sync --locked --all-extras --group dev
 ```
 
-在应用根准备 `configs/app.toml` 和 `.secrets`，详见[后端启动说明](backend/README.md#2-准备配置)。
-仓库根的 `.env` 只用于编排。离线回归无需创建这两个运行文件。
+核心应用从 `backend/configs/app.toml` 和 `backend/.secrets` 读取本地配置，详见[后端启动说明](backend/README.md#2-准备配置)。
+仓库根的 `.env` 只用于 Compose 编排。离线回归无需创建运行文件。
+旧版用户请先按[本地配置迁移](docs/development/fastapi_fullstack_migration.md#本地配置迁移)核对现有文件。
 
 ```bash
 ./scripts/backend run uvicorn entrypoints.api:app --lifespan on --host 127.0.0.1 --port 8000 --log-config entrypoints/uvicorn_logging.json
@@ -54,7 +55,12 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 保持到清理结束。不要在编排文件中指定 Docker 连接参数。
 
 先准备已确认的本地镜像、独立 PostgreSQL 空库和 Redis。容器通过自身网络访问依赖，
-不能将容器内的回环地址当成宿主机。首次部署可用 `cp -n .env.compose.example .env` 准备编排参数。
+不能将容器内的回环地址当成宿主机。
+
+仅在需要 Compose 且根目录没有 `.env` 时，才运行 `cp -n .env.compose.example .env`。
+已有文件时，`cp -n` 不会补齐参数。先按[本地配置迁移](docs/development/fastapi_fullstack_migration.md#本地配置迁移)
+核对旧字段，再对照模板设置 `COMPOSE_PROJECT_NAME`、`BACKEND_IMAGE`、`BACKEND_CONFIG_DIR` 和端口等参数。
+也可通过 `--env-file` 指定独立编排文件。部署前先核验目标和发布清单。
 
 - `BACKEND_CONFIG_DIR` 是唯一配置根，示例值 `./backend` 相对仓库根解析。也可给出外部绝对路径。
   目录中只使用 `configs/app.toml` 和 `.secrets`，两者分别只读挂载至容器应用根 /app。
@@ -107,8 +113,8 @@ Compose 退出宽限为 45 秒。核心使用 `compose.yaml`，容器应用根�
 Worker、Beat 与 `backend/examples/llm/` 的工具调用和 MCP 脚本均已退出。
 `--app ai`、`--app http` 不再接受，示例镜像和 Compose 覆盖文件已移除。
 旧数据库、队列和凭据不会自动转换。外部消费者未知，继续使用旧应用前请核对原版本和独立资源。
-助手和任务完整实现的本地参考标签见[拆分记录](plans/completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)，
-独立教学项目不承诺兼容旧 API。通用能力见[公共包](backend/libs/README.md)。
+旧应用的协议边界见[迁移指南](docs/development/fastapi_fullstack_migration.md#示例与旧协议)，
+可独立使用的组件见[公共库说明](backend/libs/README.md)。
 
 ### 双实例直连验证
 

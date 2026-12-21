@@ -1,6 +1,6 @@
 # Celery PostgreSQL 状态机设计
 
-> 历史资料。下文业务路径、命令与结果对应拆分前的本地 4A 快照，当前仓库不再提供该应用。参见[拆分记录](../../plans/completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)。
+> 历史资料。下文路径、命令与验证结果对应拆分前的业务应用，当前仓库已移除该应用。参见[示例与旧协议](../development/fastapi_fullstack_migration.md#示例与旧协议)。
 
 本文档描述当前 `celery_task_record` contract。该实现以 PostgreSQL 为任务事实源，Celery Broker 只负责消息投递，
 不使用 result backend 推断业务状态。

@@ -134,7 +134,8 @@ venv.bak/
 
 # Secrets (AES keys, encryption keys, etc.)
 /.secrets
-# Legacy location kept ignored to prevent accidental commits during migration.
+# Retired root configuration directory may still contain local settings.
+/configs/
 configs/.secrets
 
 # Spyder project settings
@@ -179,6 +180,10 @@ cython_debug/
 
 # Worktree metadata
 .worktreeinclude
+
+# Local plan archives
+/plans/completed/
+/plans/history/
 
 # Runtime data
 runtime/
