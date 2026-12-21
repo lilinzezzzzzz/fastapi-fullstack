@@ -6,8 +6,22 @@ from types import SimpleNamespace
 import pytest
 from redis.exceptions import TimeoutError as RedisTimeout
 
+from app.config import BusinessRedisSettings
 from app.infra.redis import connection
 from libs.redis import RedisOperationError
+
+
+@pytest.mark.asyncio
+async def test_uninitialized_redis_points_to_the_async_initializer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(connection, "_redis_client", None)
+    monkeypatch.setattr(connection, "_raw_redis", None)
+    with pytest.raises(RuntimeError, match=r"init_async_redis\(\)"):
+        connection._get_redis_client()
+    with pytest.raises(RuntimeError, match=r"init_async_redis\(\)"):
+        async with connection.get_redis():
+            pytest.fail("未初始化时不应返回客户端")
 
 
 @pytest.mark.asyncio
@@ -43,8 +57,13 @@ async def test_business_redis_silent_peer(
             "settings",
             SimpleNamespace(
                 redis_url=f"redis://127.0.0.1:{port}/0",
-                redis=SimpleNamespace(
-                    connect_timeout_seconds=2, socket_timeout_seconds=1
+                redis=BusinessRedisSettings(
+                    host="127.0.0.1",
+                    port=port,
+                    db=0,
+                    connect_timeout_seconds=2,
+                    socket_timeout_seconds=1,
+                    max_connections=7,
                 ),
             ),
         )
@@ -60,6 +79,7 @@ async def test_business_redis_silent_peer(
                 await finished.wait()
                 assert requests == [command.encode()]
                 assert connection._redis_pool is not None
+                assert connection._redis_pool.max_connections == 7
                 assert (
                     connection._redis_pool.connection_kwargs["socket_connect_timeout"]
                     == 2

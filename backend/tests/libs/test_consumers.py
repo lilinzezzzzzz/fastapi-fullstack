@@ -114,6 +114,67 @@ def test_consumer(name: str, tmp_path: Path) -> None:
     run_consumer(name, tmp_path, isolated=False)
 
 
+def test_chars_rebuild_matches_shipped_dictionaries() -> None:
+    # 独立运行本文件时只使用脚本目录，pytest 收集时才导入工程测试包。
+    from tests.check_install import check_chars_rebuild
+
+    check_chars_rebuild()
+
+
+@pytest.mark.parametrize(
+    "written",
+    [None, "pinyin_chars.json", "surname_pinyin_chars.json"],
+)
+def test_chars_rebuild_rejects_missing_writes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    written: str | None,
+) -> None:
+    from tests import check_install
+
+    monkeypatch.setattr(check_install, "ROOT", tmp_path)
+    source = tmp_path / "libs/chars_matcher"
+    dictionaries = source / "chars/pinyin"
+    dictionaries.mkdir(parents=True)
+    for name in ("pinyin_chars.json", "surname_pinyin_chars.json"):
+        (dictionaries / name).write_bytes(b"{}\n")
+
+    script = source / "scripts/rebuild_chars_matcher_pinyin_mappings.py"
+    script.parent.mkdir()
+    code = "from pathlib import Path\n"
+    if written:
+        code += f"Path('chars/pinyin/{written}').write_bytes(b'{{}}\\n')\n"
+    script.write_text(code, encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="重建结果与仓库字典不一致"):
+        check_install.check_chars_rebuild()
+
+
+def test_chars_mapping_uses_lf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from libs.chars_matcher.scripts.rebuild_chars_matcher_pinyin_mappings import (
+        write_mapping,
+    )
+
+    # 在所有平台模拟 Windows 文本模式的默认换行转换。
+    write_text = Path.write_text
+
+    def windows_write_text(
+        path: Path,
+        data: str,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ) -> int:
+        if newline is None:
+            newline = "\r\n"
+        return write_text(path, data, encoding, errors, newline)
+
+    monkeypatch.setattr(Path, "write_text", windows_write_text)
+    target = tmp_path / "mapping.json"
+    write_mapping(target, {"li": ["李"]})
+    assert target.read_bytes() == '{\n"li":["李"]\n}\n'.encode()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="libs-consumers-") as temp:
         workspace = Path(temp)

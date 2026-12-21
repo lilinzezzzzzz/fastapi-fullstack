@@ -71,6 +71,7 @@ async def _wait_for_hits(
 
 
 @pytest.mark.integration
+@pytest.mark.asyncio
 async def test_milvus_full_text_and_hybrid_search_work(
     backend: MilvusBackend,
     collection_spec: MilvusCollectionSpec,
@@ -131,6 +132,7 @@ async def test_milvus_full_text_and_hybrid_search_work(
 
 
 @pytest.mark.integration
+@pytest.mark.asyncio
 async def test_milvus_fetch_limit_and_fail_fast(
     backend: MilvusBackend,
     collection_spec: MilvusCollectionSpec,

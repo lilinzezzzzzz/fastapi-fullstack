@@ -43,6 +43,7 @@ port = 5432
 username = "postgres"
 database = "http"
 echo = false
+slow_query_threshold_seconds = 0.5
 
 [db.sqlite]
 busy_timeout_ms = 5000
@@ -53,6 +54,7 @@ explicit_transactions = false
 host = "127.0.0.1"
 connect_timeout_seconds = 2
 socket_timeout_seconds = 3
+max_connections = 20
 db = 0
 port = 6379
 

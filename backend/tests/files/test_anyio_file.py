@@ -5,7 +5,6 @@ import pytest
 from libs.files import AnyioFile
 
 
-# 标记所有测试为 anyio 测试，需要安装 pytest-anyio 或配置 pytest-asyncio
 @pytest.mark.anyio
 class TestAnyioFile:
     async def test_init_and_exists(self, tmp_path: Path):

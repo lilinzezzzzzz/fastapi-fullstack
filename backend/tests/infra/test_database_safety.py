@@ -2,6 +2,7 @@
 
 import logging
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from alembic.script import ScriptDirectory
@@ -9,8 +10,39 @@ from loguru import logger
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app.config import DatabaseSettings
 from app.infra.database import connection as database_module
 from libs.database import new_async_engine
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "warn"),
+    [(0.125, False), (0.25, False), (0.375, True)],
+)
+def test_slow_query_must_exceed_configured_threshold(
+    monkeypatch: pytest.MonkeyPatch,
+    logger_mock: MagicMock,
+    elapsed: float,
+    warn: bool,
+) -> None:
+    db = DatabaseSettings(
+        type="sqlite",
+        database=":memory:",
+        echo=False,
+        slow_query_threshold_seconds=0.25,
+    )
+    monkeypatch.setattr(
+        database_module, "settings", SimpleNamespace(debug=False, db=db)
+    )
+    monkeypatch.setattr(
+        database_module, "time", SimpleNamespace(perf_counter=lambda: elapsed)
+    )
+    context = SimpleNamespace(query_start_time=0.0)
+    database_module._after_cursor_execute(
+        MagicMock(), None, "SELECT 1", (), context, False
+    )
+    assert logger_mock.warning.call_count == int(warn)
+    logger_mock.info.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -20,10 +52,16 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
     caplog: pytest.LogCaptureFixture,
     slow: bool,
 ) -> None:
+    db = DatabaseSettings(
+        type="sqlite",
+        database=":memory:",
+        echo=False,
+        slow_query_threshold_seconds=0.0 if slow else 60.0,
+    )
     monkeypatch.setattr(
         database_module,
         "settings",
-        SimpleNamespace(debug=not slow, SLOW_SQL_THRESHOLD=0.0 if slow else 0.5),
+        SimpleNamespace(debug=not slow, db=db),
     )
     messages: list[str] = []
     sink = logger.add(lambda message: messages.append(str(message)))
@@ -51,7 +89,8 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
 
     output = "\n".join(messages)
     assert secret not in output
-    assert ("SLOW SQL (" if slow else "SQL (") in output
+    assert "SQL (" in output
+    assert ("SLOW SQL (" in output) is slow
     assert "INSERT INTO items VALUES (?)" in output
     assert secret not in caplog.text
     assert "SQL parameters hidden" in caplog.text

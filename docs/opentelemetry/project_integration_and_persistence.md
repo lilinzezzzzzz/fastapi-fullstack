@@ -1,11 +1,7 @@
-# 当前项目 OpenTelemetry 接入与可观测性数据持久化
+# OpenTelemetry 项目接入与验证
 
-本文说明当前项目如何生成、关联和上报 Trace，以及后续如何把 Trace 持久化到可查询的可观测性后端。
-OpenTelemetry、W3C Trace Context 和 OTLP 的通用概念见
-[OpenTelemetry 上下文传播与 OTLP 上报机制](opentelemetry_context_and_otlp.md)。
-
-本文区分当前实现与目标方案。代码仓库当前只拥有应用侧 Trace 生成和 OTLP/HTTP 上报能力；
-Collector pipeline、持久化后端和真实 Trace 查询链路尚未在本仓库落地。
+本仓负责请求关联、Span 生成和 OTLP/HTTP 导出。Collector、持久化存储和查询服务由部署方提供。
+有关传播、采样和交付语义，参阅[上下文传播与 OTLP 原理](opentelemetry_context_and_otlp.md)。
 
 ## 1. 当前状态
 
@@ -24,14 +20,11 @@ Collector pipeline、持久化后端和真实 Trace 查询链路尚未在本仓�
 | 可观测性数据持久化 | 仓库内未实现 | 没有存储 schema、写入配置、迁移或保留策略 |
 | 真实 Trace 查询 | 未实现 | 仓库不提供 Trace 查询 API 或可观测性后端查询 client |
 
-因此，当前可以确认的是：启用 tracing 并配置 endpoint 后，应用会把 Span 交给 Exporter；仅凭接口返回的
-`trace_id`，不能确认 Collector 已接收、存储后端已写入，或查询索引已经可见。
-
 ## 2. 当前项目如何接入 OpenTelemetry
 
 ### 2.1 应用侧链路
 
-当前实际链路如下：
+开启追踪并采样时，主要数据流如下。
 
 ```mermaid
 flowchart LR
@@ -71,50 +64,30 @@ OpenTelemetry 配置由 [`app/config.py`](../../backend/app/config.py) 声明，
 endpoint 可以指向 Collector，也可以指向原生支持 OTLP/HTTP 的可观测性后端。
 认证凭证、Token 或 TLS 私钥不得写入普通环境模板或文档示例。
 
-上述五个 telemetry 开关均由 `Settings` 传入 FastAPI。新增的四个配置项必须在 TOML 配置中显式声明，
-已有外部配置文件升级时需要同步补齐。开发模板中的初始配置为：
+配置示例取自[核心模板](../../backend/configs/app.example.toml)。修改应用已有的 `[otel]` 表，
+保留实际服务名。启用导出前先核对目标地址、权限和数据脱敏要求。
 
 ```toml
 [otel]
+tracing_enabled = false
 operation_spans_enabled = true
 metrics_enabled = false
 logs_enabled = false
 auto_configure = false
+service_name = "fastapi-fullstack-backend"
+exporter_otlp_timeout_seconds = 10
 ```
 
-`otel.auto_configure` 的限制遵循[项目配置来源规则](../../AGENTS.md#配置与安全)：应用参数从 Settings
-配置链读取，exporter 由应用生命周期管理。FastAPI 自动模式会另读进程中的 `OTEL_*` 变量，可能重复增加
-exporter，因此当前校验明确拒绝 `true`。支持该模式需要同时调整配置来源与资源所有权。
+### 2.3 进程生命周期
 
-### 2.3 Runtime 与进程生命周期
+[应用生命周期](../../backend/app/main.py)调用 `init_tracing()` 和 `shutdown_tracing()`。
+开启追踪时，[运行时](../../backend/libs/tracing/otel.py)创建进程级 `TracerProvider`，
+使用 `ParentBased(ALWAYS_ON)` 采样、`BatchSpanProcessor` 批处理，并通过 `OTLPSpanExporter` 导出。
+顺序重启时，框架 tracer 会解析新生命周期的 Provider。关闭时尽力刷出队列，强制终止仍可能丢失数据。
 
-[`libs/tracing/otel.py`](../../backend/libs/tracing/otel.py) 负责创建进程级 `TracerProvider`：
-
-```text
-TracerProvider
-  + ParentBased(ALWAYS_ON)
-  + service.name Resource
-  + BatchSpanProcessor
-  + OTLPSpanExporter
-```
-
-- FastAPI lifespan 在应用启动时调用 `init_tracing()`，关闭时调用 `shutdown_tracing()`。
-- FastAPI 原生 telemetry 缓存的 tracer 在使用时解析当前生命周期的 Provider。同一应用实例顺序重启后，
-  请求、框架和业务 Span 使用新生命周期的导出器，不占用 SDK 的全局一次性注册。recorder 负责请求关联上下文。
-- runtime 拥有的 Provider 在关闭时执行 shutdown，从而处理 Processor 中尚未导出的 Span。
-- 上下文传播使用标准 W3C Propagator；runtime 负责 Provider/exporter 的创建和关闭。
-- tracing 关闭时，`span_context` 返回 non-recording Span，业务调用点不需要编写配置分支。
-
-项目按 [FastAPI 官方 Provider/exporter 集成方式](https://fastapi.tiangolo.com/advanced/opentelemetry/#configure-providers-and-exporters)
-显式传入 `telemetry={"auto_configure": settings.otel.auto_configure}`，其值由 Settings 校验为 `false`，
-避免框架根据 shell 中的 `OTEL_*` 再增加 exporter。
-应用仍通过项目 Settings 配置链读取参数，不新增 shell 环境变量兜底，也不需要再调用 `FastAPIInstrumentor`。
-环境配置初始关闭 Metrics 和 OTel Logs，项目只创建 Trace pipeline，普通日志继续使用 Loguru。
-若所接入的组件已在请求处理前配置全局 MeterProvider 或 LoggerProvider，可以分别开启对应开关；创建
-Provider 的组件负责其 exporter、flush 和 shutdown。仅修改开关不会自动创建这两条导出 pipeline。
-
-这里的 shutdown 只能尽力导出进程内剩余数据，不等价于最终存储成功。强制终止、网络不可达、Exporter 超时或
-接收端拒绝数据时仍可能丢失 Span。
+保持 `auto_configure = false`，由应用统一管理导出器，避免重复安装。程序不需要另行调用
+`FastAPIInstrumentor`。Metrics 和 OTel Logs 依赖外部组件提供的全局 Provider，其创建方负责导出和关闭。
+普通日志使用 [Loguru](../logging/log_rotation.md)。
 
 ### 2.4 Trace ID 与上下文传播
 
@@ -150,12 +123,17 @@ Trace ID 只能用于关联查询，不能用于认证、授权或幂等判断�
 
 ### 2.5 业务埋点与日志关联
 
-业务代码统一从 `libs.tracing` 导入 `span_context`：
+业务代码在异步函数中使用 [span_context](../../backend/libs/tracing/span.py)。下面演示为检索结果添加数量属性，不记录查询或文档内容。
 
 ```python
-async with span_context("order.create") as span:
-    span.set_attribute("order.type", order_type)
-    ...
+from libs.tracing import span_context
+
+
+async def unique_result_ids(ids: list[int]) -> list[int]:
+    async with span_context("search.deduplicate") as span:
+        result = list(dict.fromkeys(ids))
+        span.set_attribute("search.result_count", len(result))
+        return result
 ```
 
 Span 名称和属性名应保持稳定，不要把动态值拼入 Span 名称；使用高基数属性前应评估存储和索引成本。
@@ -193,150 +171,25 @@ recorder 只兜底未处理异常和用户 middleware 抛出的异常，并保�
 当前功能；关闭 tracing 后仍保持日志与响应的 Trace ID 一致。
 其余框架采集继续交给 FastAPI，Provider/exporter、业务 Span 和无采集传播保留现有实现。
 
-### 2.6 Trace 查询与验证边界
+## 3. 验证与排查
 
-logger-span demo 的模拟接口、mock 查询接口和查看器页面已移除。启用 tracing 后，应用仍通过真实
-请求和业务埋点 生成 Span，由现有 runtime 上报到配置的 OTLP Receiver。
+在 `backend/` 准备[完整开发环境](../development/uv_use_guide.md#首次安装)，执行以下离线回归。
+测试覆盖请求传播、异常、应用重启和资源释放，无需真实 Receiver。
 
-本仓库不提供 Trace 查询 API。需要查看 Trace 时，应使用外部可观测性后端的查询 API 或 UI，
-不能把响应头中的 Trace ID 或本地测试通过视为外部存储已持久化的证据。
-
-本地回归分别由 `tests/tracing/`、`tests/logger/test_middleware_span.py` 和
-`tests/lifecycle/test_process_lifecycle.py` 验证埋点、请求传播及资源生命周期；这些测试不替代真实
-Receiver 接收、存储写入和查询可见性的验收。
-
-## 3. 可观测性数据持久化
-
-### 3.1 “已上报”与“已持久化”不是同一状态
-
-一条 Span 从结束到可查询通常经过多个异步阶段：
-
-| 阶段 | 可以证明什么 | 不能证明什么 |
-| --- | --- | --- |
-| Span 已结束 | SDK 已生成完整 Span | Processor 已消费 |
-| Processor 已接收 | Span 已进入进程内批处理队列 | Exporter 请求成功 |
-| OTLP 完全成功响应 | 相邻 Receiver 已按协议接受数据 | 下游已永久保存 |
-| Collector exporter 成功 | Collector 已把数据交给下一跳 | 查询索引立即可见 |
-| 存储写入成功 | 后端已保存数据 | 所有副本、索引或聚合均已完成 |
-| 查询命中 | 当前查询路径已经可见 | 数据会永久保留 |
-
-项目 API 不应把“返回 `trace_id`”表述成“Trace 已持久化”。如果业务需要等待持久化确认，必须另外设计
-确认协议；普通 tracing 不应阻塞业务请求等待最终存储。
-
-### 3.2 推荐目标拓扑
-
-推荐通过 Collector 隔离应用与持久化后端：
-
-```mermaid
-flowchart LR
-    App[FastAPI] -->|OTLP/HTTP| Receiver[Collector OTLP Receiver]
-    Receiver --> Guard[限流 / 内存保护]
-    Guard --> Batch[Batch Processor]
-    Batch --> Queue[Exporter Queue]
-    Queue --> Backend[Trace 持久化后端]
-    Backend --> QueryAPI[查询 API]
-    QueryAPI --> UI[外部可观测性 UI / 调用方]
+```bash
+uv run --no-sync python -m pytest -q tests/tracing tests/logger/test_middleware_span.py tests/lifecycle/test_process_lifecycle.py -m "not integration"
 ```
 
-Collector 应承担接收、批处理、重试、脱敏、路由和背压保护；存储后端承担持久化、索引、保留策略和查询。
-应用侧只配置 Collector endpoint，不持有存储数据库连接，也不在 Router 中直接查询存储。
+### 从请求追踪到外部查询
 
-仓库没有 ClickHouse exporter、表结构、查询 client 或部署配置，
-因此 ClickHouse 只能视为候选目标，不能视为已经确定或实现的持久化方案。正式选型时有两种边界：
+只有在已获授权的隔离环境中才向外部 Receiver 发送测试数据。使用合成请求，避免记录凭据与原始业务载荷。
 
-- 使用支持 OTLP 和 Trace 查询的专用后端，由后端管理 Span 存储模型和查询 API。
-- 使用 ClickHouse 等通用数据库，自行负责 Collector 写入适配、表结构、索引、TTL、查询 API 和版本迁移。
-
-如果选择第二种方案，应单独提交 schema 与容量设计，不能仅凭“Collector 能写入”就认为查询和运维能力完整。
-
-### 3.3 最小持久化数据
-
-无论选择哪种后端，完整还原 Trace 至少需要保留：
-
-| 数据类别 | 关键内容 |
+| 观察结果 | 下一步检查 |
 | --- | --- |
-| 身份与父子关系 | `trace_id`、`span_id`、`parent_span_id` |
-| 时间 | Span 开始时间、结束时间或 duration |
-| 来源 | `service.name`、Instrumentation Scope、Resource 属性 |
-| 操作 | Span name、kind |
-| 结果 | status code、status message |
-| 明细 | attributes、events、links |
+| 收到 `traceparent`，后端查不到 Trace | 先核对采样决定、`tracing_enabled` 和日志中的 Trace ID。关闭追踪时也会返回关联头。 |
+| 已记录 Span，接收端没有数据 | 检查地址、信号路径、网络、认证、批处理延迟和导出错误。确认进程正常关闭时有时间刷出队列。 |
+| 接收端确认成功，查询暂未命中 | 检查下游写入、索引延迟和查询时间范围。按[交付阶段](opentelemetry_context_and_otlp.md#5-可观测性数据如何持久化)逐段定位。 |
+| 查询命中，但链路不完整 | 对照父子关系、时间、状态和异常事件，检查下游是否显式注入与提取上下文。 |
 
-持久化设计还需要明确：
-
-- 以时间范围、`trace_id`、`service.name`、Span name 和错误状态为主的查询路径。
-- 时间分区、排序键或索引策略，以及高基数属性的存储成本。
-- 原始 Trace 的保留周期、TTL、归档和删除策略。
-- 单个 Trace 的最大 Span 数、属性大小和事件数量限制。
-- 多租户隔离、查询授权、脱敏规则和审计要求。
-- schema 或后端升级时的数据兼容、迁移和回滚方式。
-
-### 3.4 可靠性边界
-
-持久化链路至少需要处理以下故障：
-
-- 应用到 Collector 网络不可达、超时或 TLS / 认证失败。
-- Collector 内存、队列或磁盘达到上限后产生背压或丢弃。
-- 后端限流、部分成功、临时不可用或不可重试错误。
-- Collector 重启时内存队列中的数据丢失。
-- 后端写入成功但查询索引尚未可见的最终一致性窗口。
-
-建议为 Collector exporter 使用有界队列、受控重试和可恢复的持久队列，并监控接收量、导出失败、重试、
-队列长度和丢弃量。队列容量和重试窗口必须有上限，避免可观测性故障耗尽业务节点或 Collector 资源。
-
-OpenTelemetry 链路失败不应使正常业务请求失败。项目需要通过告警暴露数据缺口，而不是把可观测性后端可用性
-变成业务 API 的同步依赖。
-
-### 3.5 数据安全
-
-- 应用到 Collector、Collector 到后端均应使用受控网络、TLS 和最小权限凭证。
-- 在应用埋点和 Collector processor 两层实施敏感字段过滤；后端查询权限不能替代采集前脱敏。
-- 禁止采集密码、Token、Cookie、API Key、完整请求体和未经批准的个人信息。
-- Resource 和 Span 属性中的租户标识只能用于检索与隔离，不能替代服务端授权校验。
-- 持久化后端应配置访问审计、备份恢复和符合数据政策的保留周期。
-
-## 4. 项目落地顺序
-
-### 4.1 部署接收与持久化链路
-
-在应用仓库之外完成 Collector 与存储后端的部署，并明确：
-
-1. OTLP/HTTP endpoint、TLS 和认证方式。
-2. Trace pipeline 的 receiver、processor、exporter 和队列策略。
-3. 存储 schema 或专用 Trace 后端的版本与保留策略。
-4. Collector、后端和查询 API 的健康检查、指标和告警。
-5. 配置变更、schema 迁移、回滚和容量扩展方式。
-
-### 4.2 接通当前应用
-
-将 `otel.exporter_otlp_traces_endpoint` 指向已验证的 Receiver，并验证 FastAPI：
-
-- 启动时 tracing runtime 初始化成功。
-- 使用受控请求触发真实埋点，确认所生成的 Span 被 Receiver 接收。
-- 正常关闭时批处理数据完成 flush；强制终止场景的丢失边界已记录。
-- 使用同一 `trace_id` 能在后端还原父子关系、时间顺序、状态、属性和异常事件。
-
-### 4.3 验证外部 Trace 查询
-
-持久化后端稳定后，使用其查询 API 或 UI 验证真实 Trace：
-
-- 从请求响应头 `traceparent` 或关联日志中取得 Trace ID，再查询外部后端。
-- 核对父子关系、时间、状态、属性和异常事件，避免只以 Trace ID 命中判断链路完整。
-- 因写入和索引可能最终一致，请求结束后的短暂未命中不能被误报为数据永久丢失。
-- 查询访问需要执行外部后端的认证、授权，并限制时间范围、Span 数量和响应大小。
-
-若后续确需由本项目代理 Trace 查询，应另行设计查询 client、资源生命周期、访问权限和 API contract；
-当前没有预留 demo 查询入口。
-
-## 5. 验收标准
-
-- 应用侧 endpoint 指向明确、可访问且经过认证的 OTLP Receiver。
-- FastAPI 产生的 Trace 能完成持久化；另行接入下游 HTTP / Celery message 传播后，同一工作流的跨进程 Span 能正确关联。
-- 后端可按 `trace_id` 查询完整 Span 树，父子关系、时间、状态和关键属性正确。
-- Collector 或后端短暂不可用时，重试、队列、丢弃和恢复行为符合既定容量边界。
-- 应用进程关闭、Collector 重启和后端限流场景均有实际验证记录。
-- 敏感字段不会出现在 Span attributes、events、Resource 或 Collector 错误日志中。
-- 保留周期、TTL、容量告警、备份恢复和查询权限均有明确所有者。
-- 外部查询 API 或 UI 返回真实持久化数据，且已验证最终一致性窗口。
-
-完成以上验收后，才能把项目状态从“应用侧已上报”更新为“可观测性数据已持久化且可查询”。
+查询使用外部后端的 API 或 UI。本仓不提供 Trace 查询路由。部署方应独立验证限流、重试、丢弃、
+接收端重启和保留策略，限制查询范围并执行访问审计。仓库内的测试结果不能证明外部存储已完成验收。

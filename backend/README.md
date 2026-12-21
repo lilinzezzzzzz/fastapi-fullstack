@@ -49,7 +49,7 @@ SQLite 的配置与能力边界见 [数据库迁移指南](../docs/development/d
 ### 1. 安装依赖
 
 默认只安装核心应用。每个组合在自己的副本中执行，避免 `uv sync` 清理其他组合依赖。
-日常开发需要完整工具链时使用最后一条。
+日常开发需要完整工具链时使用最后一条。依赖组合和锁文件校验见 [uv 工作流](../docs/development/uv_use_guide.md)。
 
 ```bash
 uv sync --locked
@@ -67,7 +67,9 @@ uv sync --locked --all-extras --group dev
 | `--extra identity` | 微信客户端所需 HTTPX2 |
 | `--extra celery` | 队列客户端与调度 |
 | `--extra aliyun`、`--extra s3` | 单独选择 OSS 或 S3。两者都需要时选 `--extra storage` |
-| `--extra chars`、`--extra grpc` | 字符工具、gRPC |
+| `--extra chars` | 加载仓库自带的拼音和字形字典，执行字符匹配 |
+| `--extra chars-rebuild` | 包含 chars，另装[离线重建拼音字典](libs/README.md#重建拼音字典)所需的转换和中文词频依赖 |
+| `--extra grpc` | gRPC 通道与协议编译工具 |
 | `--group dev` | 测试和静态检查工具。Starlette TestClient 使用 HTTPX，异步测试使用 HTTPX2 |
 
 每次 `uv run` 都带上所需组合。可在刚同步的干净环境运行
@@ -115,17 +117,28 @@ HTTP 示例在 `examples/api/` 下从自己的模板准备两份文件，使用�
 
 #### 业务 Redis 超时与升级
 
-核心与 HTTP 示例都需在 `configs/app.toml` 的 `[redis]` 表声明以下字段。
-使用原生正整数秒，保留各自的主机、端口和数据库编号。
+核心和 HTTP 示例分别在各自的 `configs/app.toml` 中配置。以下为已有表的字段摘录，
+请保留原有数据库、Redis 地址和认证配置。
 
 ```toml
+[redis]
 connect_timeout_seconds = 2
 socket_timeout_seconds = 3
+max_connections = 20
+
+[db]
+slow_query_threshold_seconds = 0.5
 ```
 
-第一项限制单次连接等待，第二项限制单次套接字读写。业务连接池关闭驱动自动重试，
-避免在响应丢失时重发可能已生效的命令。超时不能证明写入未执行，调用方仍须按业务状态核对结果。
-这些值不代表 HTTP 请求的总时限。
+- `redis.max_connections` 是每个应用进程的业务 Redis 连接池上限，使用正整数。
+- `db.slow_query_threshold_seconds` 是主库和只读副本共用的慢 SQL 告警阈值，使用非负有限数值，单位为秒。
+  仅耗时严格超过阈值时告警。设为 0 会记录所有耗时大于零的语句，可能显著增加日志量。
+  详见 [SQL 日志与参数保护](../docs/development/database_migrations.md#sql-日志与参数保护)。
+
+以上两个新字段省略时沿用原值 20 和 0.5。请用 TOML 原生数值，字符串和布尔值会被拒绝。
+`connect_timeout_seconds` 和 `socket_timeout_seconds` 仍为必填正整数秒，分别限制单次连接等待和套接字读写。
+这些值不代表 HTTP 请求的总时限。业务连接池关闭驱动自动重试，避免在响应丢失时重发可能已生效的命令。
+超时不能证明写入未执行，调用方仍须按业务状态核对结果。
 
 升级时分别补齐核心与 HTTP 示例的配置。只有核心使用发布目录及部署清单，需同步更新受信清单中的 `config_sha256`，
 保留 `redis` 的主机、端口和数据库三项核验，重新执行发布预检。代码与配置一起切换，
@@ -278,14 +291,9 @@ HTTP 路由在 `app/routers/`，按 `api/`、`public/` 和 `internal/` 分组。
 
 ## 向量检索
 
-通用向量抽象位于 `libs/vectors/`，当前 backend：
-
-- `libs.vectors.backends.milvus`
-
-接入 RAG、知识库检索或混合检索前，先读：
-
-- [`libs/AGENTS.md` 的向量检索约束](libs/AGENTS.md#向量检索)
-- `libs/vectors/backends/milvus/README.md`
+从[向量检索与 RAG 接入指南](../docs/rag/vector_retrieval_guide.md)开始。离线示例可在核心环境运行。
+接入 Milvus 时参阅[后端使用手册](libs/vectors/backends/milvus/README.md)，修改组件时核对
+[向量检索约束](libs/AGENTS.md#向量检索)。
 
 ## 测试与质量检查
 

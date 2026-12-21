@@ -3,7 +3,7 @@
 本文面向需要理解或设计可观测性链路的开发者，说明 OpenTelemetry 如何把跨端调用关联为同一条 Trace，
 以及 OTLP 在数据上报和持久化链路中的职责边界。本文只介绍通用机制，不描述当前项目已经实现的能力；
 项目现状、代码依据和目标方案见
-[当前项目 OpenTelemetry 接入与可观测性数据持久化](project_integration_and_persistence.md)。
+[OpenTelemetry 项目接入与验证](project_integration_and_persistence.md)。
 
 阅读本文时先记住以下结论：
 
@@ -246,55 +246,13 @@ OpenTelemetry 负责生成、处理和传输可观测性数据，但不定义通
 Collector 可以使用内存或磁盘队列缓冲待导出的数据，但缓冲队列不是最终可观测性存储。
 它解决的是短暂故障期间的传输可靠性；长期查询、保留周期、索引和访问控制仍由后端负责。
 
-### 5.2 典型持久化链路
+### 5.2 持久化链路
 
-```mermaid
-flowchart LR
-    App[应用] --> SDK[OpenTelemetry SDK]
-    SDK --> Exporter[Exporter]
-    Exporter -->|OTLP| Receiver[Collector 或后端 Receiver]
-    Receiver --> TracePipeline[Trace pipeline]
-    Receiver --> MetricPipeline[Metric pipeline]
-    Receiver --> LogPipeline[Log pipeline]
-    TracePipeline --> TraceStore[Trace 存储]
-    MetricPipeline --> MetricStore[Metric 时序存储]
-    LogPipeline --> LogStore[Log 存储]
-    TraceStore --> Query[查询 / 仪表盘 / 告警]
-    MetricStore --> Query
-    LogStore --> Query
-```
+应用可直接发送到支持 OTLP 的后端，也可通过 Collector 做批处理、过滤和转发。
+Collector 的内存或磁盘队列用于缓冲。长期存储端负责索引、保留周期、访问控制和查询。
+设计时分别评估接收峰值、缓冲时间、可容忍的数据丢失量和查询延迟。
 
-同一套 Collector 可以把不同信号路由到不同后端。即使 Trace、Metric 和 Log 分别存储，也可以通过
-`trace_id`、`service.name`、时间戳和 Resource 属性建立关联。
-
-OTLP 是传输协议，不是数据库存储格式。后端通常会把 OTLP 数据转换成自己的表结构、索引或时序模型：
-
-| 信号 | 持久化时关注的数据关系 | 典型查询 |
-| --- | --- | --- |
-| Trace | `trace_id`、Span 父子关系、起止时间、状态、属性、事件和 Link | 按 Trace ID 还原调用树，按服务、操作或错误筛选慢请求 |
-| Metric | 时间序列、属性维度、数据点、聚合时间语义和直方图 | 按时间窗口聚合请求量、延迟、错误率和资源使用率 |
-| Log | 时间、严重级别、正文、结构化字段以及 Trace 关联字段 | 按关键词、字段、时间范围或 Trace ID 检索事件 |
-
-后端选型和数据模型需要匹配主要查询方式。能够接收 OTLP 只说明后端具备协议入口，不自动代表它已经提供合适的
-索引、查询 API、仪表盘、告警、数据迁移和容量治理能力。
-
-### 5.3 最终日志存储后端示例
-
-最终日志存储后端负责长期保存、索引、查询、保留策略、仪表盘和告警。Collector 的内存或磁盘队列只临时保存
-尚未成功导出的数据，不能替代最终日志存储。Collector 可以通过原生 exporter、后端提供的 OTLP 接口或适配层
-发送 Log，具体链路取决于后端能力和部署方案。
-
-以下对比只说明两类常见方案的职责差异，不代表项目已经完成选型：
-
-| 方案 | 主要优势 | 团队需要重点负责 |
-| --- | --- | --- |
-| OpenSearch | 面向搜索和分析，提供字段查询、全文检索、聚合及 OpenSearch Dashboards | 索引设计、分片与容量、保留策略、访问控制和集群运维 |
-| ClickHouse | 适合查询模式明确、高吞吐和大规模聚合分析的场景 | 日志表 schema、写入适配、分区与排序键、TTL、查询接口和版本迁移 |
-
-两种方案都需要确认 Collector 到后端的 exporter 或适配链路、`trace_id` 字段映射、保留周期、访问控制、
-备份恢复和容量成本。使用 Grafana 等可视化工具也不改变后端对数据建模、存储和查询的责任。
-
-### 5.4 从“已生成”到“可查询”
+### 5.3 从“已生成”到“可查询”
 
 一条数据通常依次经历以下状态：
 
@@ -318,7 +276,7 @@ SDK 已生成
 普通业务请求通常不应同步等待最终持久化，否则可观测性后端会成为业务可用性的强依赖。
 需要通过 Collector 与后端指标、队列状态、导出错误和端到端探针监控数据缺口。
 
-### 5.5 持久化设计需要明确什么
+### 5.4 持久化设计需要明确什么
 
 - **查询路径**：按 Trace ID、时间范围、服务、操作、错误状态、日志字段或 Metric 维度查询。
 - **索引与基数**：限制动态 Span 名称和高基数属性，评估索引、内存和存储成本。
@@ -330,7 +288,7 @@ SDK 已生成
 - **端到端验收**：使用已知 Trace 或测试数据验证接收、写入、查询、关联、延迟和过期删除行为。
 
 具体项目应在独立文档中记录当前实现、目标后端、部署拓扑和验收状态；本项目见
-[当前项目 OpenTelemetry 接入与可观测性数据持久化](project_integration_and_persistence.md)。
+[OpenTelemetry 项目接入与验证](project_integration_and_persistence.md)。
 
 ## 6. 工程落地检查清单
 

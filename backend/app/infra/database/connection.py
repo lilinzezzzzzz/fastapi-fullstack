@@ -38,7 +38,7 @@ _read_session_maker: async_sessionmaker[AsyncSession] | None = None
 def init_async_db(echo: bool | None = None) -> None:
     """
     初始化数据库连接池。
-    应在 FastAPI lifespan 或 Celery 任务级事件循环中调用。
+    在 FastAPI lifespan 中初始化主库和可选的只读副本。
 
     Args:
         echo: 是否输出 SQL 日志，None 时使用配置文件中的值
@@ -248,18 +248,21 @@ def _before_cursor_execute(conn, cursor, statement, parameters, context, execute
         context.query_start_time = time.perf_counter()
 
 
-def _after_cursor_execute(conn, cursor, statement, parameters, context, executemany):
-    if not context or not hasattr(context, "query_start_time"):
+def _after_cursor_execute(
+    conn: Connection,
+    cursor: object,
+    statement: str,
+    parameters: object,
+    context: object,
+    executemany: bool,
+) -> None:
+    started = getattr(context, "query_start_time", None)
+    if started is None:
         return
 
-    elapsed = time.perf_counter() - context.query_start_time
-
-    # 获取配置 (带有默认值防止报错)
-    slow_threshold = getattr(settings, "SLOW_SQL_THRESHOLD", 0.5)
-    is_debug = settings.debug
-
-    if elapsed > slow_threshold:
+    elapsed = time.perf_counter() - started
+    if elapsed > settings.db.slow_query_threshold_seconds:
         logger.warning(f"SLOW SQL ({elapsed:.4f}s): {statement}")
-    elif is_debug:
+    elif settings.debug:
         # 只记录驱动收到的语句模板，不展开绑定参数或序列化业务 payload。
         logger.info(f"SQL ({elapsed:.4f}s): {statement}")

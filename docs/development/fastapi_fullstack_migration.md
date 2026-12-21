@@ -19,6 +19,10 @@
 若还包含编排参数，保留有效值并按模板逐项合并。单独运行后端无需创建根 `.env`。
 需要部署时，按[Compose 初始化与预检](../../README.md#docker-compose)准备编排参数，并单独核对容器网络、日志和调试设置。
 
+按[连接池与慢 SQL 配置说明](../../backend/README.md#业务-redis-超时与升级)核对
+`redis.max_connections` 与 `db.slow_query_threshold_seconds`。旧文件省略这两项时继续使用 20 和 0.5 秒。
+如需回切旧版，应同时回切配置文件，旧模型会拒绝新字段。
+
 保留数据库和 Redis 目标、原应用名和追踪服务名。旧配置缺少 `app.name` 时，先核对原部署身份。
 已有命名空间的会话和规则依赖相同的 `app.name` 与 `app.environment`。更早版本的无前缀会话键不会自动转换。
 切换前核对动态禁用规则，必要时安排重新登录。相对日志和 SQLite 路径以新应用根为基准，需复核实际落点。
@@ -57,11 +61,17 @@ HTTP 示例仍从 `backend/examples/api/` 下读取独立配置与凭据。迁�
 
 ## 示例与旧协议
 
-当前只保留[独立 HTTP 示例](../../backend/examples/api/README.md)。旧助手、任务、第三方登录和 RAG 文档
-描述拆分前的业务应用。核心不注册其路由，也不提供原 Worker、Beat 或示例部署入口。
-旧数据库、队列、凭据与检查点不会自动迁移。
+当前只保留[独立 HTTP 示例](../../backend/examples/api/README.md)。旧助手、任务和第三方登录应用已移出，
+核心不提供原业务路由、Worker、Beat 或示例部署入口。需要在自己的应用中接入检索时，请参阅
+[向量检索与 RAG 接入指南](../rag/vector_retrieval_guide.md)。旧数据库、队列、凭据与检查点不会自动迁移。
 
 旧执行器和工具可在本仓提交 `b0f85dd` 的 `backend/pkg/agents/` 与 `backend/pkg/toolkit/` 查阅。
-恢复旧 run 还需要对应业务版本、存储协议及工具重放策略。即使未传入 runtime，旧执行器也可能向
-`IDEMPOTENT` 工具传入 `_agent_tool_call_id`。模型的 `call_id` 不能替代这个业务幂等键。
-[旧运行生命周期](../agent/managed_run_lifecycle.md)记录了检查点、取消和重试的边界。
+恢复旧 run 还需要匹配的业务版本和存储协议。恢复前核对检查点版本、执行权和工具重放策略；
+副作用结果未知时先查业务回执。即使未传入 runtime，旧执行器也可能向 `IDEMPOTENT` 工具传入
+`_agent_tool_call_id`。模型的 `call_id` 不能替代这个业务幂等键。
+
+有完整 Git 历史的读者可从仓库根只读查阅旧协议及其验证边界。
+
+```bash
+git show dbcbdb2:docs/agent/managed_run_lifecycle.md
+```

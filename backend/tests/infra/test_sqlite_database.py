@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from app.config import SQLiteSettings
+from app.config import DatabaseSettings, SQLiteSettings
 from app.infra.database import connection as database_module
 from libs.database import new_async_engine, new_async_session_maker
 
@@ -56,7 +56,9 @@ async def test_application_database_lifecycle_supports_sqlite(
         "settings",
         SimpleNamespace(
             debug=False,
-            db=SimpleNamespace(
+            db=DatabaseSettings(
+                type="sqlite",
+                database=str(path),
                 echo=False,
                 sqlite=SQLiteSettings(
                     busy_timeout_ms=2345,
