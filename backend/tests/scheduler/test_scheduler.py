@@ -1,7 +1,7 @@
 from apscheduler.triggers.cron import CronTrigger
 
-from pkg.logger import init_logger
-from pkg.scheduler import ApsSchedulerManager
+from libs.logger import init_logger
+from libs.scheduler import ApsSchedulerManager
 
 
 def test_register_cron_accepts_cron_fields_before_start() -> None:

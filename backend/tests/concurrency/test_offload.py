@@ -4,7 +4,7 @@ from typing import Any
 import anyio
 import pytest
 
-from pkg.concurrency import anyio_gather
+from libs.concurrency import anyio_gather
 
 
 @pytest.mark.asyncio

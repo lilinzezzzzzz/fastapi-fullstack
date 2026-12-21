@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from examples.api.tests.support import serve
-from pkg.security import SignatureAuthHandler
+from libs.security import SignatureAuthHandler
 
 pytestmark = pytest.mark.integration
 EVENTS = "/v1/public/test/events"

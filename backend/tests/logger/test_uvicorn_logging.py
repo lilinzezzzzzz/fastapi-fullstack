@@ -10,9 +10,9 @@ from loguru import logger
 from uvicorn import Config
 
 import app.infra.logging as logging_module
-import pkg.logger as logger_module
+import libs.logger as logger_module
 from app.config import LogSettings
-from pkg.logger import LogFormat, init_logger
+from libs.logger import LogFormat, init_logger
 
 LOG_CONFIG = str(
     Path(__file__).resolve().parents[2] / "entrypoints" / "uvicorn_logging.json"

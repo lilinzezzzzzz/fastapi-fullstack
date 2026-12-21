@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from pkg.database.base import ModelMixin
+from libs.database.base import ModelMixin
 
 
 class ScopedOperationLock(ModelMixin):

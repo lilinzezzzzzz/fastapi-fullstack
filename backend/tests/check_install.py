@@ -12,7 +12,7 @@ PROFILES = {
     "dev": ("httpx2 pytest", "database security"),
     "llm": ("httpx2 openai", "openai embedder"),
     "vector": ("pymilvus", "milvus"),
-    "ai": ("httpx2 openai pymilvus", "openai embedder milvus agents"),
+    "ai": ("httpx2 openai pymilvus", "openai embedder milvus"),
     "celery": ("celery apscheduler", "celery scheduler"),
     "identity": ("httpx2", "wechat"),
     "aliyun": ("oss2", "aliyun"),
@@ -48,7 +48,7 @@ def main() -> None:
     check("import app.main, app.routers.api.auth, app.migration")
     for case in cases.split():
         check(
-            "import runpy; runpy.run_path('tests/pkg/consumer.py',run_name='__main__')",
+            "import runpy; runpy.run_path('tests/libs/consumer.py',run_name='__main__')",
             case,
             "0",
         )

@@ -16,7 +16,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from pkg.database.session import new_async_engine
+from libs.database.session import new_async_engine
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -48,7 +48,7 @@ def isolate_logging() -> Generator[None, None, None]:
     """绑定真实 Loguru；每个测试自行配置输出，结束后清理自己添加的 sink。"""
     from loguru import logger
 
-    import pkg.logger as logger_module
+    import libs.logger as logger_module
 
     # 独立持有日志替身，让用例的 monkeypatch 在应用资源 reset 前恢复数据库等引用。
     with pytest.MonkeyPatch.context() as patch:
@@ -65,7 +65,7 @@ def isolate_logging() -> Generator[None, None, None]:
 @pytest.fixture(autouse=True)
 def isolate_request_context() -> Generator[None, None, None]:
     """为每个测试建立独立上下文，离开时恢复调用方原状态。"""
-    from pkg.request_context import scoped_values
+    from libs.request_context import scoped_values
 
     with scoped_values():
         yield
@@ -145,7 +145,7 @@ def postgres_endpoint(
             "--rm",
             "--pull=never",
             "--name",
-            f"agent-backend-migrations-{uuid4().hex}",
+            f"fastapi-fullstack-migrations-{uuid4().hex}",
             "--publish",
             "127.0.0.1::5432",
             "--env",
@@ -224,7 +224,7 @@ def check_template(
     """对调用方准备的临时文件验证固定来源，不导入任何示例或访问工作区运行配置。"""
     from app import config as config_module
     from app.config import AppSettings
-    from pkg.config_loader.fixed import ConfigurationError
+    from libs.config_loader.fixed import ConfigurationError
 
     def check(root: Path, model: type[Settings]) -> None:
         assert root.resolve().is_relative_to(tmp_path.resolve())

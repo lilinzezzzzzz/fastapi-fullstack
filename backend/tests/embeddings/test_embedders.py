@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from pkg.llm.openai_client import OpenAIEmbeddingsClient
+from libs.llm.openai_client import OpenAIEmbeddingsClient
 
-from pkg.embeddings import (
+from libs.embeddings import (
     EmbedderProvider,
     create_embedder,
 )

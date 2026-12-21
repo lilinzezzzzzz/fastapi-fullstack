@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from pkg.celery_queue.client import CeleryClient
+from libs.celery_queue.client import CeleryClient
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 import pytest
 
-from pkg.identity_provider import (
+from libs.identity_provider import (
     IdentityProviderRegistry,
     IdentityProviderType,
     WeChatConfig,

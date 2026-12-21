@@ -1,7 +1,7 @@
 # 文档索引
 
 `docs/` 按主题分组，后端代码路径和 uv 命令以 `backend/` 为根，Compose 命令以仓库根为准。
-公共包的独立安装、消费示例和资源释放见[基础库说明](../backend/pkg/README.md)。
+公共包的独立安装、消费示例和资源释放见[基础库说明](../backend/libs/README.md)。
 [HTTP 与 SSE](../backend/examples/api/README.md) 是唯一开发示例。Agent、RAG、Celery 和第三方登录的旧业务资料仅供历史参考。
 
 ## `auth/`
@@ -20,7 +20,7 @@ Celery 任务状态、幂等、取消和后台收敛机制相关文档。
 ## `development/`
 
 开发工具、编码实践和文档写作规范。按改动范围选择[新增普通业务](../backend/README.md#新增普通业务)、
-[新增可选组件](../backend/pkg/README.md#新增可选组件)或[HTTP 示例](../backend/examples/README.md)。
+[新增可选组件](../backend/libs/README.md#新增可选组件)或[HTTP 示例](../backend/examples/README.md)。
 
 - [uv 工作流最佳实践指南](development/uv_use_guide.md)
 - [数据库迁移指南](development/database_migrations.md)

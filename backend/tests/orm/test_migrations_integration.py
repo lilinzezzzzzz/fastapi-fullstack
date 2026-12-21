@@ -31,7 +31,7 @@ from app import models
 from app.dao.user import UserDao
 from app.infra.database import connection as database_module
 from app.models import User
-from pkg.database.audit import AuditActor
+from libs.database.audit import AuditActor
 
 pytestmark = pytest.mark.integration
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -497,7 +497,7 @@ def test_autogenerate_freezes_json_types_and_renders_new_revisions(
         env.replace(
             "migrate_application(core_metadata(), load)",
             """from sqlalchemy import Column, Table
-from pkg.database import JSONType
+from libs.database import JSONType
 metadata = core_metadata()
 Table("sample", metadata, Column("payload", JSONType()))
 migrate_application(metadata, load)""",
@@ -527,6 +527,7 @@ migrate_application(metadata, load)""",
         encoding="utf-8",
     )
     assert "postgresql.JSONB(" in generated
+    assert "libs.database" not in generated
     assert "pkg.database" not in generated
     assert "app.models" not in generated
     result = run_alembic(postgres_project, "upgrade", "head", config_path=config_path)

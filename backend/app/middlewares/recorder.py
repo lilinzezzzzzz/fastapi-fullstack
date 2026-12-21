@@ -8,9 +8,9 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.middlewares.exceptions import exception_response
-from pkg import request_context as context
-from pkg.logger import logger
-from pkg.tracing.propagation import (
+from libs import request_context as context
+from libs.logger import logger
+from libs.tracing.propagation import (
     extract_or_create_trace_context,
     trace_context_headers,
 )

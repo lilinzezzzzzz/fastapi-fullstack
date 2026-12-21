@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from entrypoints import deploy
-from pkg.config_loader.fixed import ConfigurationError
+from libs.config_loader.fixed import ConfigurationError
 from tests.config.test_config import write_template
 
 
@@ -41,7 +41,7 @@ def assert_release_assembly(
     for folder in (
         "app",
         "entrypoints",
-        "pkg",
+        "libs",
     ):
         shutil.copytree(
             base / folder,
@@ -84,6 +84,9 @@ def assert_release_assembly(
         assert kwargs["env"]["DOCKER_HOST"] == endpoint
         assert "API_PORT" not in kwargs["env"]
         if args[1] == "image":
+            assert "io.fastapi-fullstack.application" in args[4]
+            if case == "wrong label":
+                return subprocess.CompletedProcess(args, 0, "10001:10001 <no value>")
             return subprocess.CompletedProcess(args, 0, "10001:10001 core")
         if args[1] == "run":
             assert "--network=none" in args and "--read-only" in args
@@ -99,12 +102,13 @@ def assert_release_assembly(
 
     manifest = tmp_path / "release.toml"
     template = config.read_text()
-    release_name = "agent-backend"
+    release_name = "fastapi-fullstack-backend"
     bad_otel = template.replace(
         'service_name = "' + release_name + '"', 'service_name = "   "'
     )
     cases = {
         "valid": template,
+        "wrong label": template,
         "collision": template.replace(
             'docs_path = "/docs"', f'docs_path = "{collision}"'
         ),
@@ -120,13 +124,16 @@ image = "test:local"
 root = "{root}"
 name = "{release_name}"
 environment = "local"
-database = ["127.0.0.1", 5432, "agent_backend", "postgres"]
+database = ["127.0.0.1", 5432, "fastapi_fullstack", "postgres"]
 redis = ["127.0.0.1", 6379, 0]
 config_sha256 = "{hashlib.sha256(config.read_bytes()).hexdigest()}"
 secrets_sha256 = "{hashlib.sha256(secrets.read_bytes()).hexdigest()}"
 """)
             for action in ("check", "migrate", "up"):
-                if case.startswith("invalid"):
+                if case == "wrong label":
+                    with pytest.raises(deploy.PreflightError, match="镜像应用"):
+                        deploy.run(action, manifest, tmp_path / "env")
+                elif case.startswith("invalid"):
                     with pytest.raises(ConfigurationError, match="校验失败"):
                         deploy.run(action, manifest, tmp_path / "env")
                 elif case == "collision":

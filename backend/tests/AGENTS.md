@@ -8,7 +8,7 @@
 - 默认不依赖真实数据库、Redis、Celery Worker、Milvus、模型或第三方账号；需要外部服务的测试标记
   `integration`，缺少前置条件时明确跳过。
 - 不使用真实密钥、生产连接串或生产数据。
-- 保留真实 `pkg.logger`、`pkg.request_context`、`pkg.ids` 及父包引用；替身使用局部 fixture、`monkeypatch`
+- 保留真实 `libs.logger`、`libs.request_context`、`libs.ids` 及父包引用；替身使用局部 fixture、`monkeypatch`
   或 `dependency_overrides`，不在收集阶段覆盖 `sys.modules`，不根据 pytest 命令行选择模块实现。
 - 使用临时应用根和合成配置，普通测试不得读取工作区运行文件。应用配置独立 reset，资源由对应 fixture 或生命周期显式清理。
   `tests/support/__init__.py` 不预加载应用依赖；fixture 只通过 `sys.modules` 清理已加载模块，不为清理主动导入。

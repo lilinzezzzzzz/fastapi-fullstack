@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 _PROBE = """
 import importlib
 import sys
+import threading
 from pathlib import Path
 
 module_name = sys.argv[1]
@@ -31,23 +32,22 @@ def observe(event, args):
         raise PermissionError("unexpected network access")
 
 sys.addaudithook(observe)
+threads = set(threading.enumerate())
 module = importlib.import_module(module_name)
-if module_name == "app.utils":
-    import pkgutil
-    for info in pkgutil.iter_modules(module.__path__, module_name + "."):
-        importlib.import_module(info.name)
-if "pkg.logger" in sys.modules and sys.modules["pkg.logger"]._logger is not None:
+if set(threading.enumerate()) - threads:
+    events.add("background thread")
+if "libs.logger" in sys.modules and sys.modules["libs.logger"]._logger is not None:
     events.add("logger initialization")
 if {"app.infra.celery.application", "examples.apps.celery_tasks.application"}.intersection(sys.modules):
     events.add("Celery runtime")
-if module_name.startswith("pkg.vectors"):
-    for name in ("pymilvus", "pkg.vectors.backends.milvus"):
+if module_name.startswith("libs.vectors"):
+    for name in ("pymilvus", "libs.vectors.backends.milvus"):
         if name in sys.modules:
             events.add("import " + name)
-if module_name.endswith(".auth") or module_name in {"app.main", "app.utils"}:
+if module_name.endswith(".auth") or module_name in {"app.main", "app.infra.signature", "app.core.stream"}:
     for name in ("app.services.rag", "app.routers.api.rag", "app.cache.agent_action",
                  "app.services.agents", "pymilvus", "celery", "apscheduler", "oss2", "boto3", "grpc",
-                 "pkg.identity_provider", "app.dao.external_identity", "app.models.external_identity"):
+                 "libs.identity_provider", "app.dao.external_identity", "app.models.external_identity"):
         if name in sys.modules:
             events.add("import " + name)
 if not Path(module.__file__).resolve().is_relative_to(root):
@@ -76,9 +76,10 @@ def _copy_source(tmp_path: Path, *packages: str) -> None:
         "app.services.auth",
         "app.routers.api.auth",
         "app.main",
-        "app.utils",
+        "app.infra.signature",
+        "app.core.stream",
         "tests.support",
-        "pkg.vectors.contracts",
+        "libs.vectors.contracts",
     ],
 )
 def test_definition_import_without_runtime_files(tmp_path: Path, module: str) -> None:
@@ -87,9 +88,9 @@ def test_definition_import_without_runtime_files(tmp_path: Path, module: str) ->
         _copy_source(tmp_path, "tests/support")
         shutil.copyfile(ROOT / "tests/__init__.py", tmp_path / "tests/__init__.py")
     elif module.startswith("app."):
-        _copy_source(tmp_path, "app", "pkg")
+        _copy_source(tmp_path, "app", "libs")
     else:
-        _copy_source(tmp_path, "pkg")
+        _copy_source(tmp_path, "libs")
     result = subprocess.run(
         [sys.executable, "-B", "-E", "-s", "-c", _PROBE, module],
         cwd=tmp_path,
@@ -103,7 +104,7 @@ def test_definition_import_without_runtime_files(tmp_path: Path, module: str) ->
 
 
 def test_runtime_entrypoint_requires_configuration(tmp_path: Path) -> None:
-    _copy_source(tmp_path, "entrypoints", "app", "pkg")
+    _copy_source(tmp_path, "entrypoints", "app", "libs")
     result = subprocess.run(
         [sys.executable, "-B", "-E", "-s", "-c", "import entrypoints.api"],
         cwd=tmp_path,

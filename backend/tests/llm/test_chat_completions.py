@@ -11,7 +11,7 @@ from openai.types.chat.chat_completion_chunk import (
 )
 from pydantic import BaseModel
 
-from pkg.llm import (
+from libs.llm import (
     ChatCompletionsCapabilities,
     OpenAIChatCompletionsClient,
     StructuredOutputMode,

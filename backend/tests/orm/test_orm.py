@@ -8,7 +8,7 @@ from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import Mapped, SessionTransaction, mapped_column
 
-from pkg.database import (
+from libs.database import (
     Base,
     BaseDao,
     AuditActor,
@@ -16,8 +16,8 @@ from pkg.database import (
     ModelMixin,
     new_async_session_maker,
 )
-from pkg.database import base as database_base
-from pkg.toolkit.string import escape_like_pattern
+from libs.database import base as database_base
+from libs.utils.string import escape_like_pattern
 
 TEST_USER_ID = UUID("00000000-0000-7000-8000-000000000999")
 TEST_TASK_ID = UUID("00000000-0000-7000-8000-000000001001")

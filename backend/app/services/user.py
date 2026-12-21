@@ -4,8 +4,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.dao.user import UserDao, new_user_dao
 from app.models.user import User
-from pkg.database.audit import AuditActor
-from pkg.security import Hasher
+from libs.database.audit import AuditActor
+from libs.security import Hasher
 
 # 保留 Service 既有的空密码行为；公开请求仍由 schema 执行密码长度校验。
 _password_hasher = Hasher(allow_empty=True)

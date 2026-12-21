@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from pkg.vectors.backends.base import ScalarDataType, ScalarFieldSpec
-from pkg.vectors.contracts import (
+from libs.vectors.backends.base import ScalarDataType, ScalarFieldSpec
+from libs.vectors.contracts import (
     ConsistencyLevel,
     FilterCondition,
     FilterOperator,
@@ -19,7 +19,7 @@ from pkg.vectors.contracts import (
 )
 
 if TYPE_CHECKING:
-    from pkg.vectors.backends.milvus import MilvusBackend, MilvusCollectionSpec
+    from libs.vectors.backends.milvus import MilvusBackend, MilvusCollectionSpec
 
 
 @pytest.fixture
@@ -28,14 +28,14 @@ def backend() -> MilvusBackend:
     if not uri:
         pytest.skip("需要显式指定隔离测试实例 TEST_MILVUS_URI")
 
-    from pkg.vectors.backends.milvus import MilvusBackend
+    from libs.vectors.backends.milvus import MilvusBackend
 
     return MilvusBackend(uri=uri, timeout=10.0)
 
 
 @pytest.fixture
 def collection_spec() -> MilvusCollectionSpec:
-    from pkg.vectors.backends.milvus import FullTextSearchSpec, MilvusCollectionSpec
+    from libs.vectors.backends.milvus import FullTextSearchSpec, MilvusCollectionSpec
 
     collection_name = f"test_milvus_backend_{uuid.uuid4().hex[:8]}"
     return MilvusCollectionSpec(

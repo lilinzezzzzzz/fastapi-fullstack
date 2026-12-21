@@ -10,7 +10,7 @@ from app.core import AppException, errors
 from app.middlewares.exceptions import request_exception_handler
 from app.middlewares.recorder import ASGIRecordMiddleware
 from app.schemas import BaseResponse
-from pkg.api_response import ResponsePayload, success_response
+from libs.api_response import ResponsePayload, success_response
 
 
 @pytest.fixture

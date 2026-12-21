@@ -15,8 +15,8 @@ import pytest
 
 from app.config import Settings, get_settings, load_config
 from app.main import create_app
-from app.utils.signature import get_signature_auth_handler
-from pkg.tracing.otel import get_runtime_provider
+from app.infra.signature import get_signature_auth_handler
+from libs.tracing.otel import get_runtime_provider
 from tests.support.uvicorn import run_cli as _run
 from tests.support.uvicorn import server as _server
 
@@ -59,7 +59,7 @@ def redis_server(
 
 
 def _copy_runtime(root: Path) -> None:
-    folders = ["app", "pkg", "entrypoints"]
+    folders = ["app", "libs", "entrypoints"]
     for name in folders:
         for file in (ROOT / name).rglob("*"):
             if file.suffix not in {".py", ".json", ".ini"}:
@@ -167,7 +167,7 @@ def test_core_uvicorn_revision_and_readiness(
     ]
     assert any(
         record["extra"].get("trace_id") == trace
-        and record["extra"].get("app") == "agent-backend"
+        and record["extra"].get("app") == "fastapi-fullstack-backend"
         and record["extra"].get("environment") == "local"
         for record in records
     )
@@ -183,7 +183,9 @@ def test_core_login_without_examples(
     assert "WECHAT" not in (root / ".secrets").read_text()
     _run(root, "alembic", "upgrade", "head")
     with _server(root, root / "core.log") as client:
-        assert set(client.get("/openapi.json").json()["paths"]) == {
+        schema = client.get("/openapi.json").json()
+        assert schema["info"]["title"] == "FastAPI Fullstack"
+        assert set(schema["paths"]) == {
             "/v1/auth/register",
             "/v1/auth/login",
             "/v1/auth/logout",
@@ -261,3 +263,73 @@ async def test_ready_resolves_history_once_and_rechecks_database(
                 )
             assert (await client.get("/health/ready")).status_code == 200
         assert resolutions == [history]
+
+
+def test_session_and_guard_follow_runtime_identity(
+    postgres_project: Path,
+    redis_server: tuple[str, int],
+) -> None:
+    """同一数据库与 Redis 下，保留旧身份可复用会话，切换身份隔离两类键。"""
+    root = postgres_project
+    _copy_runtime(root)
+    _run(root, "alembic", "upgrade", "head")
+    config = root / "configs/app.toml"
+    current = config.read_text().replace('source = "settings"', 'source = "redis"')
+    # 先只改追踪服务名，再只改应用名，验证 Redis 键只跟随应用身份。
+    telemetry_only, count = re.subn(
+        r'(?m)^name = "fastapi-fullstack-backend"$',
+        'name = "agent-backend"',
+        current,
+    )
+    assert count == 1
+    previous, count = re.subn(
+        r'(?m)^service_name = "fastapi-fullstack-backend"$',
+        'service_name = "agent-backend"',
+        telemetry_only,
+    )
+    assert count == 1
+    config.write_text(previous)
+    with _server(root, root / "before.log") as client:
+        user = {
+            "username": "local",
+            "phone": "13800000001",
+            "password": "test-only",
+        }
+        result = client.post("/v1/auth/register", json=user).json()
+        assert result["code"] == 20000
+        headers = {"Authorization": result["data"]["token"]}
+
+    def disable(name: str, path: str) -> None:
+        key = f"{name}:local:guard:endpoint_guard:rules"
+        payload = json.dumps([{"id": "test", "path": path}])
+        assert (
+            _docker("exec", redis_server[0], "redis-cli", "SET", key, payload) == "OK"
+        )
+
+    login = "/v1/auth/login"
+    register = "/v1/auth/register"
+    disable("agent-backend", login)
+    for log, settings in (
+        ("retained.log", previous),
+        ("telemetry.log", telemetry_only),
+    ):
+        config.write_text(settings)
+        with _server(root, root / log) as client:
+            assert client.get("/v1/auth/me", headers=headers).json()["code"] == 20000
+            assert client.post(login, json={}).json()["code"] == 40007
+    config.write_text(current)
+    disable("fastapi-fullstack-backend", register)
+    with _server(root, root / "renamed.log") as client:
+        assert client.get("/v1/auth/me", headers=headers).json()["code"] == 40001
+        assert client.post(register, json={}).json()["code"] == 40007
+        credentials = {"username": user["username"], "password": user["password"]}
+        result = client.post(login, json=credentials).json()
+        assert result["code"] == 20000
+        new_headers = {"Authorization": result["data"]["token"]}
+        assert client.get("/v1/auth/me", headers=new_headers).json()["code"] == 20000
+    config.write_text(previous)
+    with _server(root, root / "rollback.log") as client:
+        assert client.get("/v1/auth/me", headers=headers).json()["code"] == 20000
+        assert client.get("/v1/auth/me", headers=new_headers).json()["code"] == 40001
+        assert client.post(register, json={}).json()["code"] == 40000
+        assert client.post(login, json={}).json()["code"] == 40007

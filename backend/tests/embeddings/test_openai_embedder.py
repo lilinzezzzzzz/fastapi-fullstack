@@ -5,11 +5,11 @@ import httpx2
 import openai
 import pytest
 
-from pkg.embeddings.errors import (
+from libs.embeddings.errors import (
     EmbeddingResponseValidationError,
     InvalidEmbeddingDimensionError,
 )
-from pkg.llm.openai_client import OpenAIEmbeddingsClient
+from libs.llm.openai_client import OpenAIEmbeddingsClient
 
 
 @pytest.mark.asyncio

@@ -81,7 +81,7 @@ async def db_session(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> async_sessionmaker[AsyncSession]:
     """按测试范围创建表，内存库由 db_engine 在测试结束时统一释放。"""
-    from pkg.database.base import Base
+    from libs.database.base import Base
 
     async with db_engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all, tables=db_tables)
@@ -221,7 +221,7 @@ def import_modules():
 @pytest.fixture
 def logger_mock(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """按需替换 logger 的实际目标，不替换模块或已导入的代理。"""
-    import pkg.logger as logger_module
+    import libs.logger as logger_module
 
     logger = MagicMock()
     monkeypatch.setattr(logger_module, "_logger", logger)

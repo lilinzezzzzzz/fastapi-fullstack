@@ -1,8 +1,8 @@
 """Uvicorn 在应用选择前及资源释放后只使用同步 JSON 控制台。"""
 
-from pkg.logger import LogFormat, init_logger, logger
-from pkg.logger.handler import LoggerHandler
-from pkg.logger.intercept import InterceptHandler
+from libs.logger import LogFormat, init_logger, logger
+from libs.logger.handler import LoggerHandler
+from libs.logger.intercept import InterceptHandler
 
 
 def create_uvicorn_log_handler() -> InterceptHandler:

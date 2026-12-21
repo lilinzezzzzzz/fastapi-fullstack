@@ -15,7 +15,7 @@ from app.dependencies.auth import require_authenticated_user
 from app.schemas.user import UserDetailSchema
 from app.services.auth import AuthService
 from app.services.user import UserService
-from pkg import request_context as context
+from libs import request_context as context
 
 TEST_USER_ID = UUID("00000000-0000-7000-8000-000000000123")
 

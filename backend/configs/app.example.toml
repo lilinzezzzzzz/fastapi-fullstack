@@ -2,9 +2,9 @@
 debug = false
 
 [app]
-name = "agent-backend"
+name = "fastapi-fullstack-backend"
 environment = "local"
-title = "agent-backend"
+title = "FastAPI Fullstack"
 version = "0.1.0"
 docs_enabled = true
 redoc_enabled = true
@@ -27,7 +27,7 @@ operation_spans_enabled = true
 metrics_enabled = false
 logs_enabled = false
 auto_configure = false
-service_name = "agent-backend"
+service_name = "fastapi-fullstack-backend"
 exporter_otlp_timeout_seconds = 10
 
 [auth.jwt]
@@ -41,7 +41,7 @@ type = "postgresql"
 host = "127.0.0.1"
 port = 5432
 username = "postgres"
-database = "agent_backend"
+database = "fastapi_fullstack"
 echo = false
 
 [db.sqlite]

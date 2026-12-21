@@ -15,10 +15,10 @@ from opentelemetry.trace import SpanKind
 import app.main as app_module
 import app.middlewares.endpoint_guard as endpoint_guard_module
 import app.middlewares.recorder as recorder_module
-import pkg.tracing.otel as otel_runtime
+import libs.tracing.otel as otel_runtime
 from app.config import AppSettings, EndpointGuardSource
 from app.schemas.endpoint_guard import EndpointGuardRule
-from pkg.tracing import span_context
+from libs.tracing import span_context
 
 
 @pytest.fixture

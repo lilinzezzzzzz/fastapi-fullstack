@@ -4,10 +4,10 @@ from unittest.mock import MagicMock
 import grpc
 import pytest
 
-import pkg.vectors.backends.milvus.backend as backend_module
-from pkg.vectors.backends.milvus import MilvusBackend, MilvusClient
-from pkg.vectors.backends.milvus.types import FullTextSearchSpec, MilvusCollectionSpec
-from pkg.vectors.contracts import (
+import libs.vectors.backends.milvus.backend as backend_module
+from libs.vectors.backends.milvus import MilvusBackend, MilvusClient
+from libs.vectors.backends.milvus.types import FullTextSearchSpec, MilvusCollectionSpec
+from libs.vectors.contracts import (
     FilterCondition,
     FilterOperator,
     RetrievalMode,

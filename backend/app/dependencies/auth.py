@@ -7,10 +7,10 @@ from fastapi import Depends, Header, Request
 from app.core import AppException, errors
 from app.schemas.user import UserDetailSchema
 from app.services.auth import AuthService, new_auth_service
-from app.utils.signature import get_signature_auth_handler
-from pkg import request_context as context
-from pkg.logger import logger
-from pkg.security import SignatureAuthHandler
+from app.infra.signature import get_signature_auth_handler
+from libs import request_context as context
+from libs.logger import logger
+from libs.security import SignatureAuthHandler
 
 OptionalSignatureHeader = Annotated[str | None, Header(alias="X-Signature")]
 OptionalTimestampHeader = Annotated[str | None, Header(alias="X-Timestamp")]

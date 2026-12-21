@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_ROOTS = ("entrypoints", "app", "pkg", "migrations", "examples")
+RUNTIME_ROOTS = ("entrypoints", "app", "libs", "migrations", "examples")
 
 
 def _literal_import(call: ast.Call, package: str) -> str | None:
@@ -64,7 +64,7 @@ def _violation(path: Path, target: str) -> str | None:
     owner = path.parts[0]
     parts = tuple(target.split("."))
     dependency = parts[0]
-    if dependency in {"internal", "backend"}:
+    if dependency in {"internal", "backend", "pkg"}:
         return "错误的工程导入根"
     if dependency == "tests" or (dependency in RUNTIME_ROOTS and "tests" in parts):
         return "运行时代码依赖测试"
@@ -74,7 +74,7 @@ def _violation(path: Path, target: str) -> str | None:
         size = 3 if path.parts[1] == "apps" else 2
         if len(path.parts) > size and parts[:size] != path.parts[:size]:
             return "示例跨应用引用"
-    if owner == "pkg" and dependency in {"app", "entrypoints", "migrations"}:
+    if owner == "libs" and dependency in {"app", "entrypoints", "migrations"}:
         return "基础库依赖应用"
     if path.parts[:2] == ("app", "services") and parts[:2] == ("app", "routers"):
         return "业务服务依赖 HTTP 路由"
@@ -109,10 +109,12 @@ def test_runtime_dependencies() -> None:
 @pytest.mark.parametrize(
     ("path", "source", "expected"),
     [
-        ("pkg/a.py", "import os, app.config as cfg", ["基础库依赖应用"]),
+        ("libs/a.py", "import os, app.config as cfg", ["基础库依赖应用"]),
+        ("app/main.py", "from pkg import logger", ["错误的工程导入根"]),
+        ("libs/a.py", 'import_module("pkg.ids")', ["错误的工程导入根"]),
         ("app/main.py", "import internal.config", ["错误的工程导入根"]),
-        ("pkg/a.py", "from backend.app import config", ["错误的工程导入根"]),
-        ("pkg/a.py", "from entrypoints import api", ["基础库依赖应用"]),
+        ("libs/a.py", "from backend.app import config", ["错误的工程导入根"]),
+        ("libs/a.py", "from entrypoints import api", ["基础库依赖应用"]),
         (
             "app/tasks/scheduler.py",
             'CELERY_INCLUDE_MODULES = ["app.tasks.a", "examples.tasks.b"]',
@@ -135,7 +137,7 @@ def test_runtime_dependencies() -> None:
             ["业务服务依赖 HTTP 路由"],
         ),
         (
-            "pkg/a.py",
+            "libs/a.py",
             'import_module(name=".auth", package="app.services")',
             ["基础库依赖应用"],
         ),
@@ -171,7 +173,7 @@ def test_runtime_dependencies() -> None:
             "from app.agents import router",
             [],
         ),
-        ("examples/api/app.py", "from app.main import create_app\nimport pkg", []),
+        ("examples/api/app.py", "from app.main import create_app\nimport libs", []),
         (
             "examples/api/routes.py",
             "from examples.apps.identity_provider import login",
@@ -188,7 +190,7 @@ def test_runtime_dependencies() -> None:
             [],
         ),
         ("app/main.py", "from app.routers import internal", []),
-        ("pkg/a.py", "from . import database\nimport internal_tools, testsupport", []),
+        ("libs/a.py", "from . import database\nimport internal_tools, testsupport", []),
     ],
 )
 def test_dependency_rules(path: str, source: str, expected: list[str]) -> None:

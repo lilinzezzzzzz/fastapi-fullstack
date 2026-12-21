@@ -7,7 +7,7 @@ from sqlalchemy import String
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
-from pkg.database import (
+from libs.database import (
     Base,
     BaseDao,
     JSONType,

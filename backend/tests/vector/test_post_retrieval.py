@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 
-from pkg.vectors.contracts import RetrievalMode, SearchHit
-from pkg.vectors.post_retrieval import (
+from libs.vectors.contracts import RetrievalMode, SearchHit
+from libs.vectors.post_retrieval import (
     CollapseConfig,
     DedupConfig,
     DedupKeepStrategy,

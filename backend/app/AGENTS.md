@@ -19,7 +19,7 @@
 
 - API 资源由 `app.main.lifespan` 编排。模块 import 时不得连接外部服务或启动后台任务。
 - Router 按 `/v1`、`/v1/public`、`/v1/internal` 认证边界挂载，正常响应使用现有 response model 和
-  `pkg.api_response` payload 工厂，业务错误抛 `AppException`。
+  `libs.api_response` payload 工厂，业务错误抛 `AppException`。
 - 仅在认证、资源归属、副作用、幂等或特殊错误语义无法从签名和 schema 看出时补充 Router docstring；
   不要求固定章节模板。
 - 轻量 Service、DAO 和 Cache 由 `new_*()` 按需构造，请求内复用交给 FastAPI 的依赖缓存。

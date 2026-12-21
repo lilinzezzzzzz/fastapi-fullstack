@@ -22,8 +22,8 @@ from app.config import (
     SecretsSettings,
     Settings,
 )
-from pkg.config_loader.fixed import ConfigurationError
-from pkg.database import new_async_engine
+from libs.config_loader.fixed import ConfigurationError
+from libs.database import new_async_engine
 
 
 def test_get_settings_caches_until_reset() -> None:
@@ -220,7 +220,7 @@ def _secret_values() -> dict[str, str]:
 
 def _new_settings(app_config_path: Path, secrets_path: Path) -> Settings:
     # 这些用例断言精确的模型诊断。运行入口另测脱敏后的 ConfigurationError。
-    from pkg.config_loader.fixed import _parse_secrets
+    from libs.config_loader.fixed import _parse_secrets
 
     values = tomllib.loads(app_config_path.read_text())
     values["secrets"] = _parse_secrets(secrets_path.read_text())
@@ -1036,7 +1036,7 @@ async def test_sqlite_special_character_path_creates_and_reopens_exact_file(
 
 
 def test_credentials_decrypted_and_invalid_ciphertext_hidden(tmp_path: Path) -> None:
-    from pkg.crypter.aes import aes_encrypt, aes_generate_key
+    from libs.crypter.aes import aes_encrypt, aes_generate_key
 
     write_template(tmp_path, Path(__file__).resolve().parents[2])
     key = aes_generate_key()
@@ -1096,7 +1096,7 @@ def test_no_driver_environment_fallback(
     _, params = PGDialect_asyncpg().create_connect_args(target)
     assert params["user"] == ("reader" if replica else "postgres")
     assert params["host"] == ("reader" if replica else "127.0.0.1")
-    assert params["port"] == 5432 and params["database"] == "agent_backend"
+    assert params["port"] == 5432 and params["database"] == "fastapi_fullstack"
     assert params["password"] == "test-only"
     if key == "password":
         secrets = tmp_path / ".secrets"

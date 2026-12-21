@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from pkg.api_response import AppError
+from libs.api_response import AppError
 
 
 class GlobalErrors:

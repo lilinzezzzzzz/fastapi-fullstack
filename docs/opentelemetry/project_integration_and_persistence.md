@@ -11,7 +11,7 @@ Collector pipeline、持久化后端和真实 Trace 查询链路尚未在本仓�
 
 | 能力 | 当前状态 | 代码或配置依据 |
 | --- | --- | --- |
-| Trace 生成 | 已实现 | `pkg.tracing` 提供进程级 runtime 和 `span_context` |
+| Trace 生成 | 已实现 | `libs.tracing` 提供进程级 runtime 和 `span_context` |
 | FastAPI 请求与框架 Span | 已实现 | FastAPI 原生 telemetry 创建 `SERVER` Span，以及依赖解析、endpoint、序列化和 `BackgroundTasks` Span |
 | 业务与校验错误响应 | 已实现 | FastAPI exception handler 返回现有错误信封；请求 Span 仍显式标记错误，校验失败日志使用框架原生采集 |
 | 业务 Span | 已实现 | 业务代码使用 `async with span_context(...)` 手动埋点 |
@@ -88,7 +88,7 @@ exporter，因此当前校验明确拒绝 `true`。支持该模式需要同时�
 
 ### 2.3 Runtime 与进程生命周期
 
-[`pkg/tracing/otel.py`](../../backend/pkg/tracing/otel.py) 负责创建进程级 `TracerProvider`：
+[`libs/tracing/otel.py`](../../backend/libs/tracing/otel.py) 负责创建进程级 `TracerProvider`：
 
 ```text
 TracerProvider
@@ -150,7 +150,7 @@ Trace ID 只能用于关联查询，不能用于认证、授权或幂等判断�
 
 ### 2.5 业务埋点与日志关联
 
-业务代码统一从 `pkg.tracing` 导入 `span_context`：
+业务代码统一从 `libs.tracing` 导入 `span_context`：
 
 ```python
 async with span_context("order.create") as span:
@@ -166,7 +166,7 @@ FastAPI 原生 server span 会记录 `url.query`，框架只 redact `sig`、`X-A
 异常由 `span_context` 记录为 exception event 并设置错误状态；业务异常仍按原有应用语义传播或转换，
 不能因为可观测性链路失败而改变业务结果。
 
-日志处理器只从 `pkg.request_context` 读取 `trace_id`，由 recorder 保证它与实际请求 Span 的 ID 一致；
+日志处理器只从 `libs.request_context` 读取 `trace_id`，由 recorder 保证它与实际请求 Span 的 ID 一致；
 关闭 tracing 后仍保留同一日志关联入口。普通日志不输出 `span_id`；
 Span 身份和父子关系由 Trace 数据自身保留。日志中的 `trace_id` 只建立关联字段，不代表 Log 已通过
 OpenTelemetry 导出；当前 Log 仍走项目既有日志处理链路。

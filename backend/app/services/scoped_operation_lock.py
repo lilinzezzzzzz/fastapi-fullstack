@@ -11,7 +11,7 @@ from app.dao.scoped_operation_lock import (
     ScopedOperationLockDao,
     new_scoped_operation_lock_dao,
 )
-from pkg.database.audit import AuditActor
+from libs.database.audit import AuditActor
 
 
 class LockMode(StrEnum):

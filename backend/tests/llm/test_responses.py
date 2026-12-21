@@ -7,7 +7,7 @@ import openai
 import pytest
 from pydantic import BaseModel
 
-from pkg.llm import (
+from libs.llm import (
     OpenAIChatCompletionsClient,
     OpenAIResponsesClient,
     ResponseFailedError,

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from pkg.vectors.context_assembly import (
+from libs.vectors.context_assembly import (
     ContextAssemblyConfig,
     ContextBudgetConfig,
     ContextWindowConfig,
     DocumentContextAssembler,
 )
-from pkg.vectors.contracts import RetrievalMode, SearchHit
-from pkg.vectors.post_retrieval import CollapsedSearchHit
+from libs.vectors.contracts import RetrievalMode, SearchHit
+from libs.vectors.post_retrieval import CollapsedSearchHit
 
 
 def _chunk(

@@ -18,6 +18,8 @@ from tests.config.test_config import write_template
         "none",
         "equivalent ipv6",
         "other project",
+        "wrong image",
+        "old identity",
         "other root",
         "different database",
         "different redis",
@@ -49,9 +51,9 @@ def test_release_pair_and_rendered_mounts(tmp_path: Path, fault: str) -> None:
         "project": "sample",
         "image": "sample:release",
         "root": str(root),
-        "name": "agent-backend",
+        "name": "fastapi-fullstack-backend",
         "environment": "local",
-        "database": ["127.0.0.1", 5432, "agent_backend", "postgres"],
+        "database": ["127.0.0.1", 5432, "fastapi_fullstack", "postgres"],
         "redis": ["127.0.0.1", 6379, 0],
         "config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
         "secrets_sha256": hashlib.sha256(secrets.read_bytes()).hexdigest(),
@@ -94,6 +96,10 @@ def test_release_pair_and_rendered_mounts(tmp_path: Path, fault: str) -> None:
         case "none":
             verify_release(release, rendered)
             return
+        case "wrong image":
+            api["image"] = "unexpected:release"
+        case "old identity":
+            release["name"] = "agent-backend"
         case "other project":
             rendered["name"] = "other"
         case "other root":

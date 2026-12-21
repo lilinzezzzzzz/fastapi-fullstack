@@ -6,7 +6,7 @@ import httpx2
 import pytest
 import pytest_asyncio
 
-from pkg.http_client import AsyncHttpClient, RequestResult
+from libs.http_client import AsyncHttpClient, RequestResult
 
 
 class _ResponseStream(httpx2.AsyncByteStream):
@@ -36,7 +36,7 @@ async def streaming_client(
         transport=transport,
     ) as http_client:
         with patch(
-            "pkg.http_client.client.httpx2.AsyncClient",
+            "libs.http_client.client.httpx2.AsyncClient",
             return_value=http_client,
         ):
             async with AsyncHttpClient(timeout=30) as client:

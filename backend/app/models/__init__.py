@@ -3,7 +3,7 @@
 from sqlalchemy import MetaData, Table
 
 from app.models.user import User
-from pkg.database.base import Base
+from libs.database.base import Base
 
 
 def core_tables() -> tuple[Table, ...]:

@@ -17,8 +17,8 @@ from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
-from pkg.database import Base, BaseDao, JSONType, ModelMixin, new_async_session_maker
-from pkg.toolkit.json import orjson_loads
+from libs.database import Base, BaseDao, JSONType, ModelMixin, new_async_session_maker
+from libs.utils.json import orjson_loads
 
 
 # ==========================================

@@ -17,7 +17,7 @@ from app.schemas.user import (
     UserRegisterReqSchema,
 )
 from app.services.auth import AuthService, new_auth_service
-from pkg.api_response import ResponsePayload, success_response
+from libs.api_response import ResponsePayload, success_response
 
 anonymous_router = APIRouter(prefix="/auth", tags=["authentication"])
 authenticated_router = APIRouter(

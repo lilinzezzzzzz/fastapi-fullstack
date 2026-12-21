@@ -5,8 +5,8 @@ from threading import Event
 import anyio
 import pytest
 
-import pkg.concurrency.manager as manager_module
-from pkg.concurrency import AnyioTaskHandler
+import libs.concurrency.manager as manager_module
+from libs.concurrency import AnyioTaskHandler
 
 
 class ControlledJob:

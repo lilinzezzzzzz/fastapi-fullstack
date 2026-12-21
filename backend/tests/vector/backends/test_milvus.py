@@ -7,16 +7,16 @@ import pytest
 from pydantic import ValidationError
 
 # 先经后端入口禁用 SDK 的 .env 自动查找。
-from pkg.vectors.backends.milvus import MilvusBackend
+from libs.vectors.backends.milvus import MilvusBackend
 from pymilvus import DataType, FunctionType
-from pkg.vectors.backends.milvus.schema import build_index_params, build_schema
-from pkg.vectors.backends.milvus.types import (
+from libs.vectors.backends.milvus.schema import build_index_params, build_schema
+from libs.vectors.backends.milvus.types import (
     FullTextSearchSpec,
     MilvusCollectionSpec,
     MilvusDenseIndexType,
 )
-from pkg.vectors.contracts import ConsistencyLevel, RetrievalMode, SearchRequest, SearchReranker
-from pkg.vectors.errors import CollectionSchemaMismatchError
+from libs.vectors.contracts import ConsistencyLevel, RetrievalMode, SearchRequest, SearchReranker
+from libs.vectors.errors import CollectionSchemaMismatchError
 
 
 async def _run_direct(func, *args, **kwargs):
@@ -25,7 +25,7 @@ async def _run_direct(func, *args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def patch_run_in_thread():
-    with patch("pkg.vectors.backends.milvus.backend.anyio_run_in_thread", new=_run_direct):
+    with patch("libs.vectors.backends.milvus.backend.anyio_run_in_thread", new=_run_direct):
         yield
 
 

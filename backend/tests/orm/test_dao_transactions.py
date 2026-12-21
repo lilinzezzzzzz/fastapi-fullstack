@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from pkg.database import AuditActor, BaseDao, JSONType, ModelMixin
+from libs.database import AuditActor, BaseDao, JSONType, ModelMixin
 
 
 class TransactionItem(ModelMixin):

@@ -19,9 +19,9 @@ from sqlalchemy.ext.asyncio import (
 from app import BASE_DIR
 from app.config import settings
 from app.infra.lifecycle import close_resources
-from pkg.database.session import new_async_engine, new_async_session_maker
-from pkg.logger import logger
-from pkg.toolkit.json import orjson_dumps, orjson_loads
+from libs.database.session import new_async_engine, new_async_session_maker
+from libs.logger import logger
+from libs.utils.json import orjson_dumps, orjson_loads
 
 # 全局单例变量，初始为 None
 _engine: AsyncEngine | None = None

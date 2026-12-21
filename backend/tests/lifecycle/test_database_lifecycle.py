@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infra.database import connection as database
 from app.infra.lifecycle import close_resources
-from pkg.database import new_async_engine, new_async_session_maker
+from libs.database import new_async_engine, new_async_session_maker
 
 
 @pytest.fixture

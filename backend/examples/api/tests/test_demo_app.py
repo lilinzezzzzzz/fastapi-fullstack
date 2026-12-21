@@ -88,9 +88,12 @@ async def test_demo_validation_uses_existing_response_envelope() -> None:
 def test_http_template(tmp_path, check_template) -> None:
     from pathlib import Path
 
-    from app.config import Settings
+    from app.config import Settings, load_config
     from examples.api.tests.support import write_template
 
     root = tmp_path / "target"
     write_template(root, Path(demo_module.__file__).parent)
     check_template(root, Settings)
+    config = load_config(root, Settings)
+    assert config.app.title == "FastAPI Fullstack"
+    assert config.app.name == config.otel.service_name == config.db.database == "http"

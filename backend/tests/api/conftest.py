@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 
-from pkg.request_context import scoped_values
+from libs.request_context import scoped_values
 
 
 @pytest.fixture(autouse=True)

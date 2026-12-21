@@ -24,8 +24,8 @@ from app.models.user import User
 from app.routers.api import build_router
 from app.services.auth import AuthService, new_auth_service
 from app.services.user import UserService
-from pkg.redis import RedisClient, RedisOperationError
-from pkg.toolkit.timer import utc_now_naive
+from libs.redis import RedisClient, RedisOperationError
+from libs.utils.timer import utc_now_naive
 
 pytestmark = pytest.mark.asyncio
 

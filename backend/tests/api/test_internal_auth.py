@@ -10,9 +10,9 @@ from app.routers import internal as internal_router_module
 from app.core import AppException, errors
 from app.dependencies import auth as internal_auth_dependencies
 from app.middlewares.exceptions import request_exception_handler
-from app.utils import signature as signature_module
-from app.utils.signature import get_signature_auth_handler
-from pkg.security import SignatureAuthHandler
+from app.infra import signature as signature_module
+from app.infra.signature import get_signature_auth_handler
+from libs.security import SignatureAuthHandler
 
 
 def _test_router() -> APIRouter:

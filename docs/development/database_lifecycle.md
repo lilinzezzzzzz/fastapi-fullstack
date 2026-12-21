@@ -1,12 +1,12 @@
 # 数据库连接生命周期与事务锁归属
 
 数据库的 engine 和 session maker 由 [Infra 连接入口](../../backend/app/infra/database/connection.py) 管理。
-[公共工厂](../../backend/pkg/database/session.py) 只构造资源，生命周期由调用方负责。
+[公共工厂](../../backend/libs/database/session.py) 只构造资源，生命周期由调用方负责。
 本模块不额外创建 runtime、操作租约或驱动句柄追踪，也不装饰 SQLAlchemy dialect 方法。
 
 ## DAO 的 session 与事务所有权
 
-[`BaseDao`](../../backend/pkg/database/dao.py) 的查询、单实例写入、软删除／恢复和批量写入接受 keyword-only
+[`BaseDao`](../../backend/libs/database/dao.py) 的查询、单实例写入、软删除／恢复和批量写入接受 keyword-only
 `session` 参数。业务 DAO 的便捷查询也显式透传该参数。所有权由是否传入 session 决定：
 
 | 调用方式 | session 与提交责任 |

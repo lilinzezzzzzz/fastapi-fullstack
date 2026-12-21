@@ -8,9 +8,9 @@ from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 
 from app.config import settings
-from pkg.lazy_proxy import lazy_proxy
-from pkg.logger import logger
-from pkg.redis import RedisClient
+from libs.lazy_proxy import lazy_proxy
+from libs.logger import logger
+from libs.redis import RedisClient
 
 # 全局变量，初始为 None
 _redis_pool: ConnectionPool | None = None

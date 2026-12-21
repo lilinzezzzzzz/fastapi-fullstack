@@ -1,4 +1,4 @@
-# agent-backend
+# fastapi-fullstack
 
 本文中的路径和命令均相对后端工程根。完整仓库中先执行 `cd backend`。
 默认 API 仅挂载核心认证和健康检查。[HTTP 示例](examples/api/README.md)独立启动。
@@ -28,9 +28,9 @@
 - Redis 连接池、业务缓存封装和认证会话。
 - Token 认证、内部签名和匿名路由分组。
 - 中间件：请求日志、CORS、Endpoint Guard、统一异常处理、GZip。
-- 可选公共包提供工具调用循环、队列客户端与调度能力。
+- 可选公共包提供模型客户端、向量化、队列客户端与调度能力。
 - 向量检索：通用 repository / backend 抽象，包含 Milvus backend。
-- 基础包：日志、数据库、OSS / S3、第三方登录、加解密、通用 toolkit。
+- 基础包：日志、数据库、OSS / S3、第三方登录、加解密、通用工具。
 
 ## 环境要求
 
@@ -93,7 +93,7 @@ cp -n .secrets.example .secrets
 ```
 
 应用入口按自身文件位置传入绝对根目录和模型。只读固定的两份文件，不使用环境变量、工作目录、父目录或
-按环境命名的文件。凭据按扁平键值解析，格式和失败语义见[固定文件加载](pkg/README.md#固定文件加载)。
+按环境命名的文件。凭据按扁平键值解析，格式和失败语义见[固定文件加载](libs/README.md#固定文件加载)。
 `app.name` 和 `app.environment` 均为 1 到 64 位小写字母、数字、下划线或连字符，首位为字母或数字。
 身份决定日志字段和 Redis 前缀，调试、文档和遥测各有独立开关。相对日志目录和 SQLite 路径基于所属应用根解析。
 
@@ -246,22 +246,25 @@ reload 父进程不读取应用配置；详见[日志部署文档](../docs/loggi
 
 轻量 Service、DAO 和缓存访问对象由 `new_*()` 按需构造。相同的 FastAPI 依赖在一次请求内默认复用，
 直接调用工厂不会复用上次请求的对象。数据库和 Redis 连接池由所属应用管理，
-不要通过重新构造 Service 来重建或关闭连接。需要 OSS、gRPC 或加解密时，从 `pkg.oss`、
-`pkg.toolkit.grpc` 或 `pkg.crypter` 引入，使用方负责可选依赖与资源生命周期。
+不要通过重新构造 Service 来重建或关闭连接。需要 OSS、gRPC 或加解密时，从 `libs.oss`、
+`libs.utils.grpc` 或 `libs.crypter` 引入，使用方负责可选依赖与资源生命周期。
 
-仅供演示的接口按[独立示例](examples/README.md)装配。通用能力见[新增可选组件](pkg/README.md#新增可选组件)。
+仅供演示的接口按[独立示例](examples/README.md)装配。通用能力见[新增可选组件](libs/README.md#新增可选组件)。
 
-## Agent 模块
+## 版本迁移
 
+| 原导入 | 当前导入 |
+| --- | --- |
+| `pkg.toolkit.*` | `libs.utils.*`，精简项见[去留表](../plans/pending/FASTAPI_FULLSTACK_LIBS_MIGRATION_PLAN.md#3a-按职责精简工具) |
+| 其他保留的 `pkg.*` | `libs.*` |
+| `app.utils.signature` | `app.infra.signature` |
+| `app.utils.stream` | `app.core.stream` |
 
-通用 Agent 基础设施位于 `pkg/agents/`，当前核心是结构化 ReAct / Tool Calling：
+请同步修改动态导入、测试替换和目录复制清单。只导入所需的工具子模块，包根不加载可选 SDK。
 
-- `ReActAgent`：有限循环执行器。
-- `AgentActionMaker`：根据上下文生成下一步动作。
-- `StructuredTool`：声明工具名、描述、参数 schema 和 handler。
-- `AgentRunState` / `AgentStepRecord`：记录动作、action_result、错误和耗时。
-
-更多用法见[执行循环](pkg/agents/README.md)。
+旧实现位于本仓 `b0f85dd:backend/pkg/agents/`。已退出 `pkg.agents`、托管运行、Checkpoint 和工具重放，
+没有替代执行器。恢复历史状态需要匹配的业务版本与存储协议。即使没有传入 runtime，旧执行器也可能为
+IDEMPOTENT 工具提供 `_agent_tool_call_id`，模型的 `call_id` 不能替代此业务幂等键。
 
 ## 项目结构
 
@@ -269,7 +272,7 @@ HTTP 路由在 `app/routers/`，按 `api/`、`public/` 和 `internal/` 分组。
 
 - `entrypoints/`：FastAPI 入口、Uvicorn 日志配置，以及 API 启动脚本和部署预检。
 - `app/`：业务应用代码，包含路由、中间件、配置、服务、DAO、缓存、模型、Schema 和基础认证。
-- [`pkg/`](pkg/README.md) 提供可独立使用的基础包，包含通用 Agent、数据库、日志、OSS、第三方登录、加解密、toolkit 和向量检索抽象。
+- [`libs/`](libs/README.md) 提供可独立使用的基础包，包含数据库、日志、OSS、第三方登录、加解密、通用工具和向量检索抽象。
 - `examples/`：可运行示例代码，不作为生产运行时基础包。
 - `configs/`：非敏感 TOML 环境配置。
 - `../docs/`：补充文档。
@@ -280,14 +283,14 @@ HTTP 路由在 `app/routers/`，按 `api/`、`public/` 和 `internal/` 分组。
 
 ## 向量检索
 
-通用向量抽象位于 `pkg/vectors/`，当前 backend：
+通用向量抽象位于 `libs/vectors/`，当前 backend：
 
-- `pkg.vectors.backends.milvus`
+- `libs.vectors.backends.milvus`
 
 接入 RAG、知识库检索或混合检索前，先读：
 
-- [`pkg/AGENTS.md` 的向量检索约束](pkg/AGENTS.md#向量检索)
-- `pkg/vectors/backends/milvus/README.md`
+- [`libs/AGENTS.md` 的向量检索约束](libs/AGENTS.md#向量检索)
+- `libs/vectors/backends/milvus/README.md`
 
 ## 测试与质量检查
 
@@ -295,7 +298,7 @@ HTTP 路由在 `app/routers/`，按 `api/`、`public/` 和 `internal/` 分组。
 `uv run --locked --all-extras --group dev python -m pytest tests/orm --run-postgresql-migrations -m integration`
 在一次性容器中验证初始历史、真实 Uvicorn 与核心认证。
 
-测试使用真实的 `pkg.logger`、`pkg.request_context` 和 `pkg.ids`；根 fixture 按测试隔离日志输出与
+测试使用真实的 `libs.logger`、`libs.request_context` 和 `libs.ids`；根 fixture 按测试隔离日志输出与
 请求上下文，API 用例在局部 `conftest.py` 中提供测试身份。需要替身时使用局部 fixture、`monkeypatch`
 或 FastAPI `dependency_overrides`，不在收集阶段覆盖 `sys.modules`，也不根据 pytest 命令行选择模块实现。
 
@@ -335,12 +338,6 @@ uv run --locked --all-extras --group dev python -m pytest -m "not integration" -
 uv run --locked --all-extras --group dev python -m pytest tests/api/test_auth.py -v
 ```
 
-运行 Agent 相关测试：
-
-```bash
-uv run --locked --all-extras --group dev python -m pytest tests/agents -m "not integration" -v
-```
-
 运行 Endpoint Guard 测试：
 
 ```bash
@@ -370,7 +367,7 @@ uv run --locked --all-extras --group dev ruff format --check .
 
 ## Docker
 
-在当前目录运行 `docker build -t agent-backend .`。运行时需要只读挂载所选 TOML 和凭据。
+在当前目录运行 `docker build -t fastapi-fullstack-backend:prod .`。运行时需要只读挂载所选 TOML 和凭据。
 API 容器通过 `entrypoints/run_api.sh` 显式启动单个 Uvicorn Worker。该脚本拒绝覆盖进程数和开启热重载。
 本地热重载请使用上文的 Uvicorn 开发命令。[根 Compose](../README.md#docker-compose) 直接发布 API 端口，
 宿主机默认监听 `127.0.0.1:8000`，可通过编排参数 `API_HOST` 和 `API_PORT` 调整。
@@ -379,9 +376,8 @@ API 容器通过 `entrypoints/run_api.sh` 显式启动单个 Uvicorn Worker。�
 ## 相关文档
 
 - `../docs/README.md`
-- [AnyIO 线程任务超时与取消语义](pkg/concurrency/README.md)
-- `pkg/agents/README.md`
-- `pkg/vectors/backends/milvus/README.md`
+- [AnyIO 线程任务超时与取消语义](libs/concurrency/README.md)
+- `libs/vectors/backends/milvus/README.md`
 
 ## License
 

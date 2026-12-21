@@ -1,6 +1,6 @@
 services:
   api:
-    image: ${AGENT_BACKEND_IMAGE:?set AGENT_BACKEND_IMAGE in .env}
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE in .env}
     build:
       context: ./backend
       dockerfile: Dockerfile

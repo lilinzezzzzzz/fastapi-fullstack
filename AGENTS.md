@@ -5,12 +5,12 @@
 
 ## 项目边界
 
-- 本仓库是面向 Agent、RAG 与 AI 平台场景的 FastAPI demo 和后端脚手架；运行方式与依赖版本以
+- 本仓库是 fastapi-fullstack 脚手架，提供 FastAPI 后端和可独立复用的 Python 库；运行方式与依赖版本以
   `backend/README.md`、`backend/pyproject.toml`、`backend/uv.lock` 和现有 entrypoint 为准。前端仅预留说明。
 - 实验 API 放在 `backend/examples/api/` 的独立 demo app，不挂回常规入口；生产运行时代码不得依赖 `backend/examples/`。
 - 计划状态与历史记录遵循 `plans/AGENTS.md`；已实现但仍有验收缺口的计划不能视为完成。
-- `backend/app/` 承载应用装配和业务实现，可以依赖 `backend/pkg/`；`backend/pkg/` 是可复用基础包，不得反向依赖
-  `backend/app/`。
+- `backend/app/` 承载应用装配和业务实现，可以依赖 `backend/libs/`；`backend/libs/` 是可复用基础包，不得反向依赖
+  `backend/app/`。通用工具按子模块从 `libs.utils` 导入，包根不预加载可选 SDK。
 - 修改现有能力时优先沿用相邻代码的 Router / Service / DAO / Cache / Schema / Infra 边界，
   不为同一职责新增平行抽象。
 
@@ -18,7 +18,7 @@
 
 - 认证由 Router 挂载及依赖决定：`/v1` 默认 token，`/v1/public` 匿名，`/v1/internal` 内部签名。
   `/v1/auth` 下有显式匿名入口，不能仅凭路径前缀判断认证；新增例外必须在注册与认证测试中明确。
-- HTTP 响应使用现有 `BaseResponse[T]` / `BaseListResponse[T]` 信封和 `pkg.api_response` 工厂；
+- HTTP 响应使用现有 `BaseResponse[T]` / `BaseListResponse[T]` 信封和 `libs.api_response` 工厂；
   `app.core.errors` 的错误码语义保持稳定。
 - 数据库写入通过 Service / DAO 或已有数据库 helper 完成，不在 Router 中直接操作 session。
 - Service 与响应结构一致时可直接返回 Schema，公开字段显式映射，Router 统一包装。认证只用会话确认身份，
@@ -90,7 +90,7 @@
 | 配套规则 | 适用范围 |
 | --- | --- |
 | `backend/app/AGENTS.md` | 核心应用分层、认证与资源装配 |
-| `backend/pkg/AGENTS.md` | 公共包及其调用方涉及的共享协议、序列化、资源所有权 |
+| `backend/libs/AGENTS.md` | 公共包及其调用方涉及的共享协议、序列化、资源所有权 |
 | `backend/tests/AGENTS.md` | 测试、fixture、收集隔离与外部服务验证 |
 | `backend/migrations/AGENTS.md` | ORM 结构变更、Alembic revision 与 SQL 导出 |
 | `plans/AGENTS.md` | 实施计划、验收状态及历史记录 |

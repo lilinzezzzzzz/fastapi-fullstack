@@ -25,10 +25,10 @@
 
 | 现状 | 实现证据 | 对恢复的影响 |
 | --- | --- | --- |
-| 执行器每次创建空状态，从步骤 0 开始 | [ReActAgent.run_events](../../backend/pkg/agents/react.py) | 缺少可加载的执行现场和恢复入口 |
+| 执行器每次创建空状态，从步骤 0 开始 | ReActAgent.run_events（`b0f85dd:backend/pkg/agents/react.py`） | 缺少可加载的执行现场和恢复入口 |
 | 非流式 Service 创建 run、加载历史，结束后保存所有步骤 | 订单 Service（历史路径 `../../backend/examples/apps/ai_assistant/services/agents/order.py`）、会话存储（历史路径 `../../backend/examples/apps/ai_assistant/services/agents/storage.py`） | 历史消息不是 checkpoint，运行中缺少持久化进度 |
 | 订单、支付流式路径未接入会话存储 | 支付 Service（历史路径 `../../backend/examples/apps/ai_assistant/services/agents/payment.py`） | SSE 断开后没有恢复基础 |
-| 流包装器传播取消，单 chunk 等待上限为 70 秒 | Controller（历史路径 `../../backend/examples/apps/ai_assistant/routers/api/agent.py`）、[stream 工具](../../backend/app/utils/stream.py) | 取消不负责保存现场 |
+| 流包装器传播取消，单 chunk 等待上限为 70 秒 | Controller（历史路径 `../../backend/examples/apps/ai_assistant/routers/api/agent.py`）、stream 工具（`b0f85dd:backend/app/utils/stream.py`） | 取消不负责保存现场 |
 | 开票确认独立执行，绕过 LLM | OrderService（历史路径 `../../backend/examples/apps/ai_assistant/services/order.py`） | 不能作为 ReAct 恢复实现 |
 | run/step 已有稳定 ID 和步骤唯一约束 | 模型（历史路径 `../../backend/examples/apps/ai_assistant/models/agent_conversation.py`） | 可以复用现有实体，避免建立第二套运行记录 |
 

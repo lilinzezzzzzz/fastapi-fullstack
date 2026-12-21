@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from loguru import logger as loguru_logger
 
-from pkg.logger import LogFormat, LoggerHandler
+from libs.logger import LogFormat, LoggerHandler
 
 # 全局变量用于存储测试期间的 manager 实例
 _test_manager: LoggerHandler | None = None
@@ -156,7 +156,7 @@ def test_text_formatter_shows_trace_id_without_span_id():
     record = {
         "time": datetime(2026, 4, 20, 2, 51, 41, 837000, tzinfo=UTC),
         "level": type("Level", (), {"name": "ERROR"})(),
-        "name": "pkg.tracing.span",
+        "name": "libs.tracing.span",
         "function": "__aexit__",
         "line": 211,
         "message": "request failed",
@@ -189,7 +189,7 @@ def test_text_formatter_keeps_braces_in_dynamic_values():
     record = {
         "time": datetime(2026, 4, 20, 2, 51, 41, 837000, tzinfo=UTC),
         "level": type("Level", (), {"name": "INFO"})(),
-        "name": "pkg.tracing.span",
+        "name": "libs.tracing.span",
         "function": "__aenter__",
         "line": 181,
         "message": "message-{raw}",
@@ -222,7 +222,7 @@ def test_text_logs_do_not_append_bound_context(
         enqueue=enqueue,
     ).setup(write_to_file=True, write_to_console=True)
     trace_id = "019da8cd058b76ed8a4a52141c1c6b38"
-    with patch("pkg.logger.handler.context.get_trace_id", return_value=trace_id):
+    with patch("libs.logger.handler.context.get_trace_id", return_value=trace_id):
         logger.bind(
             task_id="context-task-123",
             details={"state": "context-detail"},
@@ -262,7 +262,7 @@ def test_json_logging_uses_loguru_serialization(
     ).setup(write_to_file=True, write_to_console=True)
     trace_id = "019da8cd058b76ed8a4a52141c1c6b38"
     payload = {"value": "{raw}\nsecond line"}
-    with patch("pkg.logger.handler.context.get_trace_id", return_value=trace_id):
+    with patch("libs.logger.handler.context.get_trace_id", return_value=trace_id):
         logger.bind(
             request_id="request-123",
             details=payload,

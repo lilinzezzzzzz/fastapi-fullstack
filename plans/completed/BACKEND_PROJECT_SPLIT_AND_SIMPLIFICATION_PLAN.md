@@ -341,7 +341,7 @@ Guard 默认 settings，Redis 与混合源有命名空间、TTL、上次有效�
 
 ## 阶段 6　按消费者精简原仓公共包与依赖
 
-阶段 6 的候选项按证据决定，不因删除示例自动删除模块。逐包记录核心调用、[独立消费者](../../backend/tests/pkg/consumer.py)、
+阶段 6 的候选项按证据决定，不因删除示例自动删除模块。逐包记录核心调用、独立消费者（`b0f85dd:backend/tests/pkg/consumer.py`）、
 文档承诺、第三方和同仓依赖、资源所有权、替代方式、相关测试及去留理由。对外导出与持久化格式的改变单列影响。
 
 ### 6A　基础包
@@ -368,14 +368,14 @@ Guard 默认 settings，Redis 与混合源有命名空间、TTL、上次有效�
 ### 6D　依赖、测试和文档
 
 - [x] 同步 `backend/pyproject.toml`、`uv.lock`、[安装检查](../../backend/tests/check_install.py)、
-  `tests/pkg/test_consumers.py` 和[公共包说明](../../backend/pkg/README.md)。逐个验证保留的安装组合，
+  `tests/pkg/test_consumers.py` 和公共包说明（`b0f85dd:backend/pkg/README.md`）。逐个验证保留的安装组合，
   核心最小安装不要求 OpenAI、Milvus、Celery、MCP。使用真实独立环境验证每个保留包的最小操作。
 - [x] 核对项目入口、配置示例、可选 SDK 错误、测试标记、文档导航和持续约束。通用组件示范只在
   现有文档和测试中给出。使用模拟传输或合成输入，禁止增加平行 Demo 或触发真实模型及外部副作用。
 
 **退出条件**　按保留能力和可验证的接口验收，不以代码行数、模块数量或删减比例替代正确性。
 
-**阶段 6 复核。** [消费矩阵](../../backend/pkg/README.md)与 [CASES](../../backend/tests/pkg/test_consumers.py) 记录依赖与资源所有权。
+**阶段 6 复核。** 消费矩阵（`b0f85dd:backend/pkg/README.md`）与 CASES（`b0f85dd:backend/tests/pkg/test_consumers.py`） 记录依赖与资源所有权。
 数据库、Redis、认证、日志、上下文、响应、配置、ID 与追踪有核心使用方。保留公共并发、文件、存储、身份、HTTP、
 字符匹配和类型工具的独立契约。Agent 状态与 checkpoint 已公开，LLM、Embedding 和向量组件有分离安装与独立测试，保留。
 队列与调度保留客户端、关闭和钩子契约。gRPC 工具有文档承诺，新增通道复用、关闭和重建验证，显式初始化日志。

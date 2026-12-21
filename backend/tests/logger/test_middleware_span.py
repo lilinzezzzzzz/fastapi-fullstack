@@ -34,13 +34,13 @@ from starlette.responses import StreamingResponse
 from starlette.types import Message, Scope
 
 import app.main as app_module
-import pkg.logger as logger_module
-import pkg.tracing.otel as otel_runtime
+import libs.logger as logger_module
+import libs.tracing.otel as otel_runtime
 from app.config import AppSettings, Settings
 from app.core import AppException, errors
-from pkg import request_context as context
-from pkg.logger import LogFormat, init_logger
-from pkg.tracing import (
+from libs import request_context as context
+from libs.logger import LogFormat, init_logger
+from libs.tracing import (
     RequestContextIdGenerator,
     init_tracing,
     shutdown_tracing,
@@ -153,7 +153,7 @@ def _build_app(
 
     from app.schemas.user import UserDetailSchema
     from app.services.auth import new_auth_service
-    from app.utils.signature import get_signature_auth_handler
+    from app.infra.signature import get_signature_auth_handler
 
     class FakeAuthService:
         async def verify_token(self, _token: str) -> UserDetailSchema:

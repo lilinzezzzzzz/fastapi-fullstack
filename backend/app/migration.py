@@ -15,7 +15,7 @@ from sqlalchemy import Connection, MetaData, inspect, pool
 from sqlalchemy.dialects.postgresql.base import PGInspector
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from pkg.database.types import JSONType
+from libs.database.types import JSONType
 
 if TYPE_CHECKING:
     from app.config import Settings

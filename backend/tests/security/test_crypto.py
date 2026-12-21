@@ -1,13 +1,13 @@
 import pytest
 from cryptography.fernet import Fernet
 
-from pkg.crypter import (
+from libs.crypter import (
     AESCipher,
     EncryptionAlgorithm,
     get_crypto_class,
 )
-from pkg.crypter.aes import aes_decrypt, aes_encrypt
-from pkg.security import Hasher
+from libs.crypter.aes import aes_decrypt, aes_encrypt
+from libs.security import Hasher
 
 
 @pytest.fixture

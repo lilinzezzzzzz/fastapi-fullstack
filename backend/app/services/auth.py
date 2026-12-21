@@ -15,8 +15,8 @@ from app.core import AppException, errors
 from app.models.user import User
 from app.schemas.user import UserDetailSchema, UserLoginRespSchema
 from app.services.user import RegistrationConflict, UserService, new_user_service
-from pkg.logger import logger
-from pkg.redis import RedisOperationError
+from libs.logger import logger
+from libs.redis import RedisOperationError
 
 
 @contextmanager

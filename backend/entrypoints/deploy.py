@@ -43,7 +43,7 @@ def _probe_mounts(
             "image",
             "inspect",
             "--format",
-            '{{.Config.User}} {{index .Config.Labels "io.agent-backend.application"}}',
+            '{{.Config.User}} {{index .Config.Labels "io.fastapi-fullstack.application"}}',
             image,
         ],
         env=env,

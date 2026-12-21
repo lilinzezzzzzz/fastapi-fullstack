@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
 
 from app.schemas import BaseListResponse, BaseResponse
-from pkg.api_response import (
+from libs.api_response import (
     AppError,
     ResponsePayload,
     error_response,
@@ -19,7 +19,7 @@ from pkg.api_response import (
     wrap_sse_data,
     wrap_sse_event,
 )
-from pkg.toolkit.json import orjson_loads
+from libs.utils.json import orjson_loads
 
 
 class UserSchema(BaseModel):
@@ -29,7 +29,7 @@ class UserSchema(BaseModel):
 
 
 class TestResponseWrappers:
-    """测试 pkg/api_response/__init__.py 的响应封装函数"""
+    """测试 libs/api_response/__init__.py 的响应封装函数"""
 
     def test_success_response_structure(self):
         """验证成功响应的标准结构"""

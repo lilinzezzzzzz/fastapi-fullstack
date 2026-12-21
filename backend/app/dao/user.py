@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infra.database import get_read_session, get_session
 from app.models.user import User
-from pkg.database.dao import BaseDao
+from libs.database.dao import BaseDao
 
 
 class UserDao(BaseDao[User]):

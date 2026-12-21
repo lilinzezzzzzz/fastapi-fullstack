@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.core import AppException, errors
 from app.schemas import BaseResponse
-from pkg.api_response import ResponsePayload, success_response
-from pkg.logger import logger
+from libs.api_response import ResponsePayload, success_response
+from libs.logger import logger
 
 router = APIRouter(prefix="/test", tags=["public test"])
 

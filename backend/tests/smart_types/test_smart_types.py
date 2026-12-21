@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from pkg.lazy_proxy import lazy_proxy
-from pkg.smart_types import (
+from libs.lazy_proxy import lazy_proxy
+from libs.smart_types import (
     JS_MAX_SAFE_INTEGER,
     IntStr,
     SmartDatetime,

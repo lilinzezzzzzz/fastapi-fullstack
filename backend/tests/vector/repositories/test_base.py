@@ -5,21 +5,21 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from pkg.vectors.backends.base import (
+from libs.vectors.backends.base import (
     CollectionSpec,
     IsolationMode,
     ScalarDataType,
     ScalarFieldSpec,
 )
-from pkg.vectors.context_assembly import DocumentContextAssembler
-from pkg.vectors.contracts import (
+from libs.vectors.context_assembly import DocumentContextAssembler
+from libs.vectors.contracts import (
     ConsistencyLevel,
     RetrievalMode,
     SearchHit,
     VectorRecord,
 )
-from pkg.vectors.post_retrieval import PostRetrievalPipeline
-from pkg.vectors.repositories.base import BaseVectorRepository
+from libs.vectors.post_retrieval import PostRetrievalPipeline
+from libs.vectors.repositories.base import BaseVectorRepository
 
 
 class DummyRepository(BaseVectorRepository[int]):

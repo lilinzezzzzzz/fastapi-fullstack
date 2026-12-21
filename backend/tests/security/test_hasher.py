@@ -3,7 +3,7 @@
 import bcrypt
 import pytest
 
-from pkg.security import Hasher, hash_password, verify_password
+from libs.security import Hasher, hash_password, verify_password
 
 
 @pytest.mark.asyncio

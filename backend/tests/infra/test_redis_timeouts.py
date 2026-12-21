@@ -7,7 +7,7 @@ import pytest
 from redis.exceptions import TimeoutError as RedisTimeout
 
 from app.infra.redis import connection
-from pkg.redis import RedisOperationError
+from libs.redis import RedisOperationError
 
 
 @pytest.mark.asyncio

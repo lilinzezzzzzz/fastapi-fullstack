@@ -3,8 +3,8 @@ from unittest.mock import MagicMock
 import pytest
 from opentelemetry.sdk.trace import TracerProvider
 
-import pkg.tracing.otel as otel_runtime
-from pkg.tracing import (
+import libs.tracing.otel as otel_runtime
+from libs.tracing import (
     get_tracer,
     init_tracing,
     is_tracing_enabled,

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 if TYPE_CHECKING:
-    from pkg.llm import OpenAIChatCompletionsClient
+    from libs.llm import OpenAIChatCompletionsClient
 
 # --- 测试配置 ---
 BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -22,7 +22,7 @@ def client() -> OpenAIChatCompletionsClient:
     api_key = os.environ.get("ALIYUN_API_KEY", "")
     if not api_key:
         pytest.skip("未配置 ALIYUN_API_KEY")
-    from pkg.llm import OpenAIChatCompletionsClient
+    from libs.llm import OpenAIChatCompletionsClient
 
     return OpenAIChatCompletionsClient(base_url=BASE_URL, model=MODEL, api_key=api_key)
 

@@ -21,10 +21,10 @@ from pydantic import (
 from sqlalchemy.engine import URL
 
 from app.schemas.endpoint_guard import EndpointGuardRule
-from pkg.config_loader.fixed import ConfigurationError, FileSettings, load_settings
-from pkg.crypter.aes import aes_decrypt
-from pkg.lazy_proxy import lazy_proxy
-from pkg.logger import LogFormat
+from libs.config_loader.fixed import ConfigurationError, FileSettings, load_settings
+from libs.crypter.aes import aes_decrypt
+from libs.lazy_proxy import lazy_proxy
+from libs.logger import LogFormat
 
 # 支持的数据库类型
 DBType = Literal["postgresql", "sqlite"]

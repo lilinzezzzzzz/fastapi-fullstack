@@ -22,7 +22,7 @@ def example_project(
     source = ROOT / "examples/api"
     root = tmp_path / "backend"
     target = root / source.relative_to(ROOT)
-    for directory in (ROOT / "app", ROOT / "pkg", ROOT / "entrypoints", source):
+    for directory in (ROOT / "app", ROOT / "libs", ROOT / "entrypoints", source):
         for file in directory.rglob("*"):
             if "tests" in file.relative_to(directory).parts:
                 continue

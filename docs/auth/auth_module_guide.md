@@ -106,7 +106,7 @@ Authorization: Bearer tk_example
 
 ## 密码验证
 
-密码哈希统一由 `pkg.security.Hasher` 实现，`UserService` 负责用户与注册流程：
+密码哈希统一由 `libs.security.Hasher` 实现，`UserService` 负责用户与注册流程：
 
 - 默认使用 bcrypt `$2b$` 格式和成本 12；哈希、验证均 offload 到工作线程。
 - `Hasher` 默认拒绝空密码，`UserService` 显式使用 `allow_empty=True` 保留既有 Service 行为。

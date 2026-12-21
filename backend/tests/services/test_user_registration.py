@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.services.user import UserService
-from pkg.database.audit import AuditActor
+from libs.database.audit import AuditActor
 
 
 @pytest.mark.asyncio

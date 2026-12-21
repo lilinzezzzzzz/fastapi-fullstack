@@ -3,7 +3,7 @@ import asyncio
 import anyio
 import pytest
 
-from pkg.request_context import (
+from libs.request_context import (
     get_trace_id,
     get_user_id,
     init,
@@ -12,7 +12,7 @@ from pkg.request_context import (
     set_user_id,
     set_val,
 )
-import pkg.request_context as request_context_module
+import libs.request_context as request_context_module
 
 
 # --- 测试用例 ---
@@ -60,13 +60,13 @@ def test_set_without_init_raises_error():
     """测试没有 Init 时，Set 会抛出 RuntimeError"""
     from contextvars import ContextVar
 
-    import pkg.request_context
+    import libs.request_context
 
     # 1. 保存旧的 ContextVar (避免影响其他测试)
-    old_var = pkg.request_context._request_context_var
+    old_var = libs.request_context._request_context_var
 
     # 2. 临时替换为一个全新的、未初始化的 ContextVar
-    pkg.request_context._request_context_var = ContextVar("temp_test_ctx")
+    libs.request_context._request_context_var = ContextVar("temp_test_ctx")
 
     try:
         # 3. 执行测试：直接 Set 应该抛出 RuntimeError
@@ -75,7 +75,7 @@ def test_set_without_init_raises_error():
 
     finally:
         # 4. 恢复现场
-        pkg.request_context._request_context_var = old_var
+        libs.request_context._request_context_var = old_var
 
 
 def test_scoped_values_restores_context_after_exit():

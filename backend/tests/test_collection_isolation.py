@@ -8,10 +8,10 @@ import pytest
 @pytest.mark.parametrize(
     "module_name",
     [
-        "pkg.logger",
-        "pkg.request_context",
-        "pkg.ids",
-        "pkg.vectors",
+        "libs.logger",
+        "libs.request_context",
+        "libs.ids",
+        "libs.vectors",
         "app.infra.database",
         "app.infra.redis",
     ],

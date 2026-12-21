@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import SecretStr
 
-import app.utils.signature as signature_module
+import app.infra.signature as signature_module
 
 
 def test_signature_handler_requires_initialization(

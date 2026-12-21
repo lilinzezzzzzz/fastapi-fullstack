@@ -30,7 +30,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-cache --no-default-groups
 
 FROM python:3.14.6-slim-trixie AS runtime
-LABEL io.agent-backend.application="core"
+LABEL io.fastapi-fullstack.application="core"
 
 # 基础环境变量
 ENV TZ=Etc/UTC \
@@ -49,7 +49,7 @@ RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app 
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 # 只打包运行时文件。configs 下的环境配置和凭据在启动时只读挂载。
 COPY --chown=app:app app/ ./app/
-COPY --chown=app:app pkg/ ./pkg/
+COPY --chown=app:app libs/ ./libs/
 COPY --chown=app:app entrypoints/ ./entrypoints/
 COPY --chown=app:app migrations/ ./migrations/
 COPY --chown=app:app alembic.ini ./

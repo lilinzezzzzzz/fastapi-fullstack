@@ -1,4 +1,4 @@
-# 前端工程预留目录
+# fastapi-fullstack 前端预留目录
 
 前端将通过公开 HTTP API 与后端协作，接口类型可由 OpenAPI 生成。当前没有前端代码或构建步骤，
 运行[后端](../backend/README.md)无需 Node.js。前端技术示例在选定技术栈后放入本目录的 `examples/`。

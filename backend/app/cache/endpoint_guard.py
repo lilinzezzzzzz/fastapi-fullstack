@@ -2,7 +2,7 @@
 
 from app.config import settings
 from app.infra.redis.connection import redis_client
-from pkg.redis import RedisClient
+from libs.redis import RedisClient
 
 
 class EndpointGuardCache:

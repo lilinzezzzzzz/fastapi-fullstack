@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from loguru import logger
 
-from pkg.logger import InterceptHandler, LogFormat, LoggerHandler
+from libs.logger import InterceptHandler, LogFormat, LoggerHandler
 
 
 @pytest.fixture(autouse=True)

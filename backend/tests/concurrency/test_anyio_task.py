@@ -9,7 +9,7 @@ from typing import Any
 import anyio
 import pytest
 
-from pkg.concurrency import AnyioTaskHandler
+from libs.concurrency import AnyioTaskHandler
 
 
 async def async_job(duration: float, result: Any) -> Any:

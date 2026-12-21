@@ -9,8 +9,8 @@
 !entrypoints/**
 !migrations/
 !migrations/**
-!pkg/
-!pkg/**
+!libs/
+!libs/**
 **/.env*
 **/.secrets*
 **/configs/

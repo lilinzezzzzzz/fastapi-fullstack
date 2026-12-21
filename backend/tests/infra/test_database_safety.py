@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.infra.database import connection as database_module
-from pkg.database import new_async_engine
+from libs.database import new_async_engine
 
 
 @pytest.mark.asyncio

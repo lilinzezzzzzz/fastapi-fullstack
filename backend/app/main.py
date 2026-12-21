@@ -24,14 +24,14 @@ from app.infra.database import (
 from app.infra.lifecycle import close_resources
 from app.infra.logging import complete_api_logging
 from app.infra.redis import close_async_redis, get_redis, init_async_redis
-from app.utils.signature import (
+from app.infra.signature import (
     init_signature_auth_handler,
     reset_signature_auth_handler,
 )
-from pkg.lazy_proxy import lazy_proxy
-from pkg.logger import init_logger, logger
-from pkg.tracing import init_tracing, shutdown_tracing
-from pkg.tracing.otel import get_runtime_provider
+from libs.lazy_proxy import lazy_proxy
+from libs.logger import init_logger, logger
+from libs.tracing import init_tracing, shutdown_tracing
+from libs.tracing.otel import get_runtime_provider
 
 type Resources = Callable[[], AbstractAsyncContextManager[None]]
 

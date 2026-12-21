@@ -225,7 +225,7 @@ environment = "local"
 
 #### 统一加载与失败处理
 
-1. 在 `backend/pkg/config_loader/` 复用[已有通用读取能力](../../backend/pkg/config_loader/__init__.py)，
+1. 在 `backend/pkg/config_loader/` 复用已有通用读取能力（`b0f85dd:backend/pkg/config_loader/__init__.py`），
    由调用方显式传入 `app_root`、Settings 类型和 SecretsSettings 类型。公共包不导入具体应用或读取全局配置。
    密钥文件按明确格式解析，不能依靠 `.secrets` 的扩展名猜测格式。拒绝畸形行和重复键，禁用环境变量插值。
 2. 应用端组合通用和专属模型。保留 Pydantic 强类型、`extra="forbid"`、字段来源隔离、跨组校验和必要的凭据解密。
@@ -243,7 +243,7 @@ environment = "local"
 
 **进程与资源生命周期**采用每个进程只承载一种应用配置的约定。核心 API、各示例 API、Celery Worker 与 Beat
 分进程启动，允许同一应用有多个实例。本轮不要求同一个解释器并发托管不同配置的完整应用。
-[追踪](../../backend/pkg/tracing/otel.py#L92)、日志、签名处理器、后台任务和连接池均需明确初始化和释放责任。
+追踪（`b0f85dd:backend/pkg/tracing/otel.py#L92`）、日志、签名处理器、后台任务和连接池均需明确初始化和释放责任。
 同进程测试先创建并完全关闭 A，再创建 B。覆盖 A 初始化中途失败的场景，检查 B 使用自己的
 签名配置、追踪服务名和资源。并发隔离另用两个进程验证，关闭 A 后 B 仍应能处理请求。
 
@@ -416,12 +416,12 @@ logging:
 
 | 检查范围 | 现有入口与改造重点 | 最小使用验证 |
 | --- | --- | --- |
-| 配置加载 | [通用读取工具](../../backend/pkg/config_loader/__init__.py)只依赖调用方提供的应用根和模型 | 使用临时目录和最小模型读取固定文件，验证来源隔离、禁用插值及脱敏失败，不依赖真实应用 |
-| 向量协议 | [公共导出](../../backend/pkg/vectors/__init__.py)和[后端注册](../../backend/pkg/vectors/backends/__init__.py)按需加载 Milvus | 无 `pymilvus` 时构造 `SearchHit` 并验证序列化。选择 Milvus 后独立验证后端创建和关闭 |
-| Agent 与 LLM | 检查 [Agent 运行时](../../backend/pkg/agents/__init__.py)和[客户端导出](../../backend/pkg/llm/__init__.py)，区分协议与供应商实现 | 无模型 SDK 时用确定性动作执行一次工具调用和结束步骤。选用客户端时用模拟传输验证请求与失败处理 |
-| 对象存储 | [存储注册](../../backend/pkg/oss/__init__.py)按选择导入阿里云或 S3 实现 | 两个独立环境各只安装一个后端，解析并使用对应实现，不加载另一 SDK |
-| 身份提供商 | 检查[公共类型和具体提供商](../../backend/pkg/identity_provider/__init__.py)的导入边界 | 只用基础模型构造身份资料，另测所选提供商的模拟响应和关闭行为 |
-| 数据库、日志、工具 | 检查 [数据库](../../backend/pkg/database/__init__.py)、[日志](../../backend/pkg/logger/__init__.py)和[工具](../../backend/pkg/toolkit/__init__.py)的依赖与资源所有权 | 独立 SQLite 事务提交与回滚、日志输出与清理、JSON 往返。均不读取应用配置 |
+| 配置加载 | 通用读取工具（`b0f85dd:backend/pkg/config_loader/__init__.py`）只依赖调用方提供的应用根和模型 | 使用临时目录和最小模型读取固定文件，验证来源隔离、禁用插值及脱敏失败，不依赖真实应用 |
+| 向量协议 | 公共导出（`b0f85dd:backend/pkg/vectors/__init__.py`）和后端注册（`b0f85dd:backend/pkg/vectors/backends/__init__.py`）按需加载 Milvus | 无 `pymilvus` 时构造 `SearchHit` 并验证序列化。选择 Milvus 后独立验证后端创建和关闭 |
+| Agent 与 LLM | 检查 Agent 运行时（`b0f85dd:backend/pkg/agents/__init__.py`）和客户端导出（`b0f85dd:backend/pkg/llm/__init__.py`），区分协议与供应商实现 | 无模型 SDK 时用确定性动作执行一次工具调用和结束步骤。选用客户端时用模拟传输验证请求与失败处理 |
+| 对象存储 | 存储注册（`b0f85dd:backend/pkg/oss/__init__.py`）按选择导入阿里云或 S3 实现 | 两个独立环境各只安装一个后端，解析并使用对应实现，不加载另一 SDK |
+| 身份提供商 | 检查公共类型和具体提供商（`b0f85dd:backend/pkg/identity_provider/__init__.py`）的导入边界 | 只用基础模型构造身份资料，另测所选提供商的模拟响应和关闭行为 |
+| 数据库、日志、工具 | 检查 数据库（`b0f85dd:backend/pkg/database/__init__.py`）、日志（`b0f85dd:backend/pkg/logger/__init__.py`）和工具（`b0f85dd:backend/pkg/toolkit/__init__.py`）的依赖与资源所有权 | 独立 SQLite 事务提交与回滚、日志输出与清理、JSON 往返。均不读取应用配置 |
 
 记录各包的直接依赖、必要的同仓库依赖、可选安装方式、最小调用和关闭责任。优先按真实导入路径解除耦合，
 不为每个包统一增加注册框架。基础库测试放在 `backend/tests/pkg/`，不随业务示例迁走。
@@ -578,18 +578,18 @@ A 注册并登录，B 持同一令牌查到相同用户 ID 并登出，A 再查�
 按 `backend/` 内 Git 可见文件相对路径排序、逐文件计算 SHA-256 后对清单再取 SHA-256，
 起点为 `339743391ccc9fe92ca07856f7e5ea5325b10754ce4a9caa944f23958c582614`，
 本阶段后端为 `21e2b60cb3e94c8dd630c2d71553018de1502b0e278c549961fc75d104153d1a`。
-[基础库说明](../../backend/pkg/README.md)列出直接依赖、同仓依赖、最小操作与资源所有权。
+基础库说明（`b0f85dd:backend/pkg/README.md`）列出直接依赖、同仓依赖、最小操作与资源所有权。
 
-- **配置。** [固定文件加载器](../../backend/pkg/config_loader/fixed.py)只接受显式绝对应用根和模型，
+- **配置。** 固定文件加载器（`b0f85dd:backend/pkg/config_loader/fixed.py`）只接受显式绝对应用根和模型，
   TOML 与扁平密钥各读取一次。拒绝额外来源、重复键、畸形行、字段错放和模型错误，异常不包含原始输入。
-  [独立用例](../../backend/tests/pkg/test_fixed_settings.py)覆盖冲突环境、缺失或不可读文件、插值字面量和跨组校验失败。
+  独立用例（`b0f85dd:backend/tests/pkg/test_fixed_settings.py`）覆盖冲突环境、缺失或不可读文件、插值字面量和跨组校验失败。
   应用仍使用原有 `APP_ENV` 入口，方案 C 切换与专属模型留到阶段 3。
 - **最小消费者。** Python 3.14.7、uv 0.13.15。从 `backend/` 的工程副本运行
-  `uv run --no-sync --group dev python tests/pkg/test_consumers.py`。按[安装清单](../../backend/tests/pkg/test_consumers.py)
+  `uv run --no-sync --group dev python tests/pkg/test_consumers.py`。按安装清单（`b0f85dd:backend/tests/pkg/test_consumers.py`）
   在独立环境只复制目标包及必要同仓包，按锁文件版本约束安装。32 个场景覆盖 25 个子包，全部通过。
   预热缓存后设置 `UV_OFFLINE=1` 重跑。子进程无应用、示例和夹具，监测配置文件和 Python socket 调用。
   验证未选 SDK 不可发现、选择缺失实现时明确失败，以及自建连接与注入连接的关闭责任。
-- **行为边界。** [运行示例](../../backend/tests/pkg/consumer.py)执行 SearchHit JSON 往返、无模型工具调用和结束、
+- **行为边界。** 运行示例（`b0f85dd:backend/tests/pkg/consumer.py`）执行 SearchHit JSON 往返、无模型工具调用和结束、
   SQLite 提交与回滚、日志输出和移除、工具 JSON 往返。阿里云和 S3 分开安装真实 SDK 并本地签名。
   Milvus 使用真实后端和替身客户端，检查关闭、初始化失败和最终停用。OpenAI、Embedding 和微信使用模拟 HTTP，
   Redis 使用命令替身，Celery 只创建内存 broker 配置。未调用真实远端服务，未验证部署或任务消费。
@@ -1004,7 +1004,7 @@ PostgreSQL 17.12、Redis 7.4.12，独立项目、合成凭据、回环端口。�
 | --- | --- |
 | 无 `examples/` 副本 | `uv sync --offline --locked` 安装 50 个发行包，`uv run --no-sync python tests/check_install.py core` 通过。从模板生成两份文件，在冲突环境变量下用 Alembic 完成空库升级、current 和 check。真实 Uvicorn 完成注册、登录、查询、登出及另一会话存活验证。单独加 dev 后按[核心命令](../../backend/README.md#1-安装依赖)通过 663 项，其中架构测试 76 项 |
 | 完整副本 | `uv sync --offline --locked --all-extras --group dev` 安装 187 个发行包。根脚本核实工作目录和解释器。单独收集 API 与任务测试 200 项，监测导入与全量收集 1,384 项，未观察到读取运行文件或发起网络连接。Agent 受管理运行单测 25 项、示例离线 310 项、全量离线 1,332 项通过，均为重叠选择 |
-| 独立消费者 | 按[公共包说明](../../backend/pkg/README.md#复现最小安装)运行 `python tests/pkg/test_consumers.py`，32 个独立环境通过。初次离线解析缺少索引缓存，改用临时缓存按锁定版本安装。操作使用本地数据与传输替身 |
+| 独立消费者 | 按公共包说明（`b0f85dd:backend/pkg/README.md#复现最小安装`）运行 `python tests/pkg/test_consumers.py`，32 个独立环境通过。初次离线解析缺少索引缓存，改用临时缓存按锁定版本安装。操作使用本地数据与传输替身 |
 | 四个独立开发环境 | 分别在完整副本安装 dev 加对应 extra，按应用目录运行单测和本机集成。HTTP 无额外依赖 12 项、身份 identity 26 项、任务 celery 130 项、助手 ai 145 项通过。微信为模拟授权，模型为确定性替身。另用回环 MCP SSE 调用三种工具共六次，函数调用与桥接均用模型替身核对工具返回 |
 | 全量环境集成 | `uv run --no-sync python -m pytest -m integration --run-postgresql-migrations` 排除下述供应商和单独运行的向量文件后通过 42 项。再用专用 Milvus 2.6.7 的回环地址设置 `TEST_MILVUS_URI`，单跑 `tests/vector/backends/test_milvus_integration.py` 通过 2 项。共 44 项通过，无运行中跳过。未运行 `tests/llm/test_chat_completions_integration.py` 和 `examples/apps/ai_assistant/tests/test_live_provider.py` 的 8 项外部模型测试 |
 | 工具检查 | `ruff check .` 通过。按第 6.1 节运行 mypy、Ruff 格式、Black，分别仍有 51 个文件 374 项诊断、37 和 54 个文件需格式化。与本阶段起点对照无新增诊断或待格式化路径，保留既有问题 |
@@ -1051,7 +1051,7 @@ PostgreSQL 17.12、Redis 7.4.12，独立项目、合成凭据、回环端口。�
   [续租逻辑](../../backend/examples/apps/ai_assistant/services/agents/execution.py)改为通知停止，最多等待一个轮询周期，
   外层期限仍生效。连接池告警和错误接入 JSON 日志。回归覆盖事务正常结束、阻塞和异常日志。
   重建后复测未见连接终止错误。MCP 时间工具改为按整小时时差构造时区，非法输入报错，导入时不再创建服务端。
-- 三条开发路径见[核心业务](../../backend/README.md#新增普通业务)、[可选组件](../../backend/pkg/README.md#新增可选组件)
+- 三条开发路径见[核心业务](../../backend/README.md#新增普通业务)、可选组件（`b0f85dd:backend/pkg/README.md#新增可选组件`）
   和[独立示例](../../backend/examples/README.md#新增完整示例)。业务 Agent、RAG 和任务约束移到各自示例目录。
 
 #### 6D　独立 Review 与复验
@@ -1157,7 +1157,7 @@ PostgreSQL 17.12、Redis 7.4.12，独立项目、合成凭据、回环端口。�
 本批在本地未提交工作区完成，保留七阶段 53/53 的历史验收记录。行为依据见
 [受管理运行生命周期](../../docs/agent/managed_run_lifecycle.md)。
 
-- **R1。** [ReAct 执行器](../../backend/pkg/agents/react.py)在终态提交被打断时从已提交检查点重建暂停结果。
+- **R1。** ReAct 执行器（`b0f85dd:backend/pkg/agents/react.py`）在终态提交被打断时从已提交检查点重建暂停结果。
   `final_ready` 保留答案，恢复提交成功后才报告最终步骤的 `step_completed`。
 - **R2、R5。** [执行服务](../../backend/examples/apps/ai_assistant/services/agents/execution.py)在降级回答提交时
   原子检查打断意图，暂停后复用冻结路由和回答。恢复流先发送 `run_resumed`。
@@ -1204,7 +1204,7 @@ PostgreSQL 17.12、Redis 7.4.12，独立项目、合成凭据、回环端口。�
   [普通会话测试](../../backend/examples/apps/ai_assistant/tests/test_agent_conversation.py)覆盖订单和支付之间的追问及间接引用。
 - **R8。** [创建运行](../../backend/examples/apps/ai_assistant/services/agents/execution.py)在加载历史和编码前识别旧请求，
   保留写事务复核和唯一键竞争处理。重试不会因首次写入的用户消息使新上下文超限而失败。
-- **R9。** [检查点编解码](../../backend/pkg/agents/state.py)统一按字节检查文本、二进制和数据库 JSON 对象。
+- **R9。** 检查点编解码（`b0f85dd:backend/pkg/agents/state.py`）统一按字节检查文本、二进制和数据库 JSON 对象。
   [边界测试](../../backend/tests/agents/test_agent_state.py)覆盖多字节文本、刚好达到上限及超出一字节。
   下调配置后，超限的已存现场在模型调用前被拒绝，尝试数不增加。
 - **独立 Review。** 首轮发现异步路由等待期间撤权和旧摘要字段分隔符歧义。
@@ -1247,7 +1247,7 @@ PostgreSQL 17.12、Redis 7.4.12，独立项目、合成凭据、回环端口。�
   已有任务配置的 `[celery]` 须补齐 `redis_connect_timeout_seconds` 和 `redis_socket_timeout_seconds`，
   模板分别为 2 秒、3 秒。详见[升级说明](../../backend/examples/apps/celery_tasks/README.md#redis-超时与升级)。
   单次 I/O 超时不等于 HTTP 总截止时间，不改变阶段 5C 已记录的依赖失联退出限制。
-- **R13。** [微信 Provider](../../backend/pkg/identity_provider/providers/wechat.py)将非法 JSON 和无效响应字段归为上游不可用。
+- **R13。** 微信 Provider（`b0f85dd:backend/pkg/identity_provider/providers/wechat.py`）将非法 JSON 和无效响应字段归为上游不可用。
   全量测试发现独立调用方允许仅交换令牌，保留该用法，由[登录服务](../../backend/examples/apps/identity_provider/login.py)
   要求授权响应同时包含 OpenID。无效协议返回 50300，明确拒绝或有效身份不匹配仍返回 40000。
 - **R14。** [应用装配](../../backend/app/main.py)让 FastAPI 缓存的 tracer 在使用时解析当前 Provider。
@@ -1298,7 +1298,7 @@ PostgreSQL 17.12、Redis 7.4.12，独立项目、合成凭据、回环端口。�
   [授权回归](../../backend/examples/apps/ai_assistant/tests/test_agent_execution.py)覆盖审计等待、首次完成事件和同键快照排队期间失权，
   验证只发错误、不重复执行且不改写已提交结果。详见[生命周期说明](../../docs/agent/managed_run_lifecycle.md#恢复判定)。
 - **独立 Review。** 首轮发现动作类型为数组或对象时可能抛出类型错误，工具参数和步骤状态也可能延迟到回放时才失败。
-  [检查点编解码](../../backend/pkg/agents/state.py)统一校验待执行和已提交动作及步骤状态，保留原步骤状态枚举导入路径。
+  检查点编解码（`b0f85dd:backend/pkg/agents/state.py`）统一校验待执行和已提交动作及步骤状态，保留原步骤状态枚举导入路径。
   新增的 12 个组合场景均先失败后通过。再次只读复核未发现新增阻塞问题。
 - **复验。** Python 3.14、SQLite、脚本模型、合成片段与可变权限替身。定向 30 项通过。
   在 `backend/` 执行 `uv run --offline --no-sync python -m pytest -q -m "not integration"`，

@@ -1,4 +1,4 @@
-# agent-backend
+# fastapi-fullstack
 
 FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中在 [backend/](backend/README.md)。
 [frontend/](frontend/README.md) 目前只保留协作说明。
@@ -6,20 +6,22 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 | 需要做什么 | 从这里开始 |
 | --- | --- |
 | 启动核心 API | [后端配置与启动](backend/README.md#快速开始) |
-| 查找路由、业务实现或公共包 | [HTTP 路由](backend/app/routers/)、[业务服务](backend/app/services/)、[基础库](backend/pkg/) |
+| 查找路由、业务实现或公共包 | [HTTP 路由](backend/app/routers/)、[业务服务](backend/app/services/)、[基础库](backend/libs/) |
 | 运行 HTTP 示例 | [示例索引](backend/examples/README.md) |
 | 了解数据库迁移与应用运行约束 | [技术文档](docs/README.md)、[重构验收记录](plans/completed/BACKEND_ARCHITECTURE_REFACTOR_EXECUTION_PLAN.md) |
+
+旧版 Agent 执行器及恢复协议仅供历史参考，见[迁移说明](backend/README.md#版本迁移)。
 
 ## 开发入口
 
 - 增加常规业务接口，按[核心业务开发步骤](backend/README.md#新增普通业务)接入路由、认证和数据访问。
-- 需要独立的 SDK 或存储后端，按[可选组件接入步骤](backend/pkg/README.md#新增可选组件)验证最小安装。
+- 需要独立的 SDK 或存储后端，按[可选组件接入步骤](backend/libs/README.md#新增可选组件)验证最小安装。
 - 接口开发见 [HTTP 教程](backend/examples/api/README.md)。
 
 ## 本地开发
 
 从仓库根使用 `./scripts/backend` 转发 uv 命令，或进入 `backend/` 执行相同的 uv 命令。两者使用
-`backend/pyproject.toml`、`backend/uv.lock` 和 `backend/.venv`。Python 模块从 `app`、`pkg`、`examples` 导入。
+`backend/pyproject.toml`、`backend/uv.lock` 和 `backend/.venv`。Python 模块从 `app`、`libs`、`examples` 导入。
 
 ```bash
 ./scripts/backend sync --locked --all-extras --group dev
@@ -31,6 +33,17 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 ```bash
 ./scripts/backend run uvicorn entrypoints.api:app --lifespan on --host 127.0.0.1 --port 8000 --log-config entrypoints/uvicorn_logging.json
 ```
+
+## 现有环境升级
+
+新模板的核心身份和追踪服务名为 `fastapi-fullstack-backend`，数据库为 `fastapi_fullstack`。HTTP 示例继续用 `http`。
+现有环境升级时显式保留原 `app.name`、`app.environment`、`otel.service_name`、数据库和 Compose 项目名。
+会话与动态规则按 `app.name:app.environment` 隔离。若改身份，提前在新命名空间配置禁用规则，安排重新登录，
+核对监控并保留回退窗口。不要复制令牌、清空 Redis 或同时启动两组指向同一资源的服务。
+
+将编排参数 `AGENT_BACKEND_IMAGE` 改为 `BACKEND_IMAGE`。仅旧变量或新变量为空时展开失败。两者并存时
+只读取新变量，必须与独立清单一致。新镜像需带 `io.fastapi-fullstack.application=core`，旧镜像无法通过新预检。
+回切时配套使用原镜像、预检脚本、编排文件、配置和清单。
 
 ## Docker Compose
 
@@ -47,8 +60,8 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
   目录中只使用 `configs/app.toml` 和 `.secrets`，两者分别只读挂载至容器应用根 /app。
   普通文件不可越界或共用 inode。凭据仅允许所有者读写及可选的组读，容器用户 `10001:10001` 必须可读。
   使用受控交付的不可变目录，文件发生变化必须重新预检。部署关闭 debug 和 SQL 回显，仅用 JSON 控制台日志。
-- `AGENT_BACKEND_IMAGE` 指定已构建镜像，使用受控的不可变版本。构建命令示例为
-  `docker build -t agent-backend:release-1 backend`。每容器一个 Uvicorn Worker，默认直接绑定 `127.0.0.1:8000`。
+- `BACKEND_IMAGE` 指定已构建镜像，使用受控的不可变版本。构建命令示例为
+  `docker build -t fastapi-fullstack-backend:release-1 backend`。每容器一个 Uvicorn Worker，默认直接绑定 `127.0.0.1:8000`。
   `API_HOST`、`API_PORT` 只控制宿主机绑定。外部开放时另行提供访问控制和 TLS。
 - 由发布负责人通过独立渠道交付以下 TOML 清单。根目录、身份、镜像、项目、资源目标和两个 SHA-256 摘要必须
   与批准的发布记录一致。不可从待检查目录现场生成预期值。清单留在仓库外并限制访问，以下占位符不能用于部署。
@@ -56,14 +69,14 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 ```toml
 application = "core"
 root = "/srv/releases/release-1"
-project = "agent-backend"
-image = "agent-backend:release-1"
-name = "agent-backend"
+project = "fastapi-fullstack"
+image = "fastapi-fullstack-backend:release-1"
+name = "fastapi-fullstack-backend"
 host = "127.0.0.1"
 port = 8000
 environment = "preview-42"
-database = ["db", 5432, "agent_backend", "backend"]
-# 有读库时还需 replica = ["reader", 5432, "agent_backend", "backend"]
+database = ["db", 5432, "fastapi_fullstack", "backend"]
+# 有读库时还需 replica = ["reader", 5432, "fastapi_fullstack", "backend"]
 redis = ["cache", 6379, 0]
 config_sha256 = "<approved-config-sha256>"
 secrets_sha256 = "<approved-secrets-sha256>"
@@ -95,7 +108,7 @@ Worker、Beat 与 `backend/examples/llm/` 的工具调用和 MCP 脚本均已退
 `--app ai`、`--app http` 不再接受，示例镜像和 Compose 覆盖文件已移除。
 旧数据库、队列和凭据不会自动转换。外部消费者未知，继续使用旧应用前请核对原版本和独立资源。
 助手和任务完整实现的本地参考标签见[拆分记录](plans/completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)，
-独立教学项目不承诺兼容旧 API。通用能力见[公共包](backend/pkg/README.md)。
+独立教学项目不承诺兼容旧 API。通用能力见[公共包](backend/libs/README.md)。
 
 ### 双实例直连验证
 

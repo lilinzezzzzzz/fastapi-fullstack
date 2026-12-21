@@ -96,7 +96,7 @@ SQLite 没有对应的行锁语义，调用该 helper 会明确失败。锁与 s
 
 项目内 Redis 锁由 `RedisClient.acquire_lock()` 和 `RedisClient.release_lock()` 提供：
 
-- 实现：[`pkg/redis/client.py`](../../backend/pkg/redis/client.py)
+- 实现：[`libs/redis/client.py`](../../backend/libs/redis/client.py)
 
 获取锁使用 Redis `SET key identifier NX PX expire_ms`。释放锁使用 Lua 脚本先比较 owner identifier，再删除 key，避免误删其他调用方已重新获取的锁。
 

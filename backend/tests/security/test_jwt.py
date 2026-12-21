@@ -4,7 +4,7 @@ from uuid import UUID
 import jwt as pyjwt
 import pytest
 
-from pkg.security import JWTHandler
+from libs.security import JWTHandler
 
 TEST_USER_ID = UUID("00000000-0000-7000-8000-000000000123")
 

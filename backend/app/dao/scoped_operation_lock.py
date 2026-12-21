@@ -8,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infra.database import get_read_session, get_session
 from app.models.scoped_operation_lock import ScopedOperationLock
-from pkg.database.audit import AuditActor
-from pkg.database.dao import BaseDao
-from pkg.ids import uuid7_unique_id
-from pkg.toolkit.timer import utc_now_naive
+from libs.database.audit import AuditActor
+from libs.database.dao import BaseDao
+from libs.ids import uuid7_unique_id
+from libs.utils.timer import utc_now_naive
 
 
 _LOCK_TIMEOUT_STMT = text("SELECT current_setting('lock_timeout')")

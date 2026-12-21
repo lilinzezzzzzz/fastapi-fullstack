@@ -15,7 +15,7 @@ from app.middlewares.endpoint_guard import (
     parse_endpoint_guard_rules,
 )
 from app.middlewares.recorder import ASGIRecordMiddleware
-from pkg.toolkit.json import orjson_dumps
+from libs.utils.json import orjson_dumps
 
 
 class FakeRuleProvider:

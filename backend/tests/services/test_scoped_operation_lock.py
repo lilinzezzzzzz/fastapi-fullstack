@@ -14,7 +14,7 @@ from app.core import AppException
 from app.dao.scoped_operation_lock import ScopedOperationLockDao
 from app.models.scoped_operation_lock import ScopedOperationLock
 from app.services.scoped_operation_lock import LockMode, ScopedOperationLockService
-from pkg.database.audit import AuditActor, AuditActorType
+from libs.database.audit import AuditActor, AuditActorType
 
 
 class FakeDbapiError(Exception):

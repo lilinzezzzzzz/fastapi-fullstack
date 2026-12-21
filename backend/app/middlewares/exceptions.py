@@ -9,8 +9,8 @@ from opentelemetry import _logs, trace
 from opentelemetry.trace import StatusCode
 
 from app.core import AppException, errors
-from pkg.api_response import error_response
-from pkg.logger import logger
+from libs.api_response import error_response
+from libs.logger import logger
 
 
 def exception_response(exc: Exception, *, logs_enabled: bool = False) -> Response:

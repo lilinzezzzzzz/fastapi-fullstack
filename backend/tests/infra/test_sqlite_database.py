@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.config import SQLiteSettings
 from app.infra.database import connection as database_module
-from pkg.database import new_async_engine, new_async_session_maker
+from libs.database import new_async_engine, new_async_session_maker
 
 
 @pytest.mark.asyncio
