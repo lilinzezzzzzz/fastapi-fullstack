@@ -254,6 +254,63 @@ def test_fixed_templates_and_source_isolation(
     check_template(root, config_module.Settings)
 
 
+def test_resource_limits_from_toml_and_legacy_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_template(tmp_path, Path(__file__).resolve().parents[2])
+    path = tmp_path / "configs/app.toml"
+    template = path.read_text()
+    monkeypatch.setenv("REDIS_MAX_CONNECTIONS", "99")
+    monkeypatch.setenv("SLOW_SQL_THRESHOLD", "9")
+    path.write_text(
+        template.replace("max_connections = 20", "max_connections = 7").replace(
+            "slow_query_threshold_seconds = 0.5", "slow_query_threshold_seconds = 0.125"
+        )
+    )
+    configured = config_module.load_config(tmp_path, Settings)
+    assert configured.redis.max_connections == 7
+    assert configured.db.slow_query_threshold_seconds == 0.125
+
+    path.write_text(
+        template.replace("max_connections = 20\n", "").replace(
+            "slow_query_threshold_seconds = 0.5\n", ""
+        )
+    )
+    legacy = config_module.load_config(tmp_path, Settings)
+    assert legacy.redis.max_connections == 20
+    assert legacy.db.slow_query_threshold_seconds == 0.5
+
+
+@pytest.mark.parametrize("value", [True, "3", 0, -1, 1.5, None])
+def test_redis_pool_limit_requires_a_positive_integer(value: object) -> None:
+    with pytest.raises(ValidationError, match="max_connections"):
+        config_module.BusinessRedisSettings.model_validate(
+            {
+                "host": "localhost",
+                "port": 6379,
+                "db": 0,
+                "connect_timeout_seconds": 2,
+                "socket_timeout_seconds": 3,
+                "max_connections": value,
+            }
+        )
+
+
+@pytest.mark.parametrize("value", [True, "0.5", -1, float("nan"), float("inf"), None])
+def test_slow_query_threshold_requires_finite_nonnegative_seconds(
+    value: object,
+) -> None:
+    with pytest.raises(ValidationError, match="slow_query_threshold_seconds"):
+        DatabaseSettings.model_validate(
+            {
+                "type": "sqlite",
+                "database": ":memory:",
+                "echo": False,
+                "slow_query_threshold_seconds": value,
+            }
+        )
+
+
 def test_shell_environment_cannot_override_explicit_files(
     monkeypatch, tmp_path: Path
 ) -> None:

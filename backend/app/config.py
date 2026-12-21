@@ -213,6 +213,12 @@ class DatabaseSettings(_ConfigModel):
     username: str | None = Field(default=None, pattern=r"\S")
     database: str
     echo: bool
+    slow_query_threshold_seconds: float = Field(
+        default=0.5,
+        strict=True,
+        ge=0,
+        allow_inf_nan=False,
+    )
     sqlite: SQLiteSettings = Field(default_factory=SQLiteSettings)
     read_replica: DatabaseReadReplicaSettings | None = None
 
@@ -272,10 +278,11 @@ class RedisSettings(_ConfigModel):
 
 
 class BusinessRedisSettings(RedisSettings):
-    """会话、规则和确认动作的业务连接池。Broker 与结果库存储另有超时配置。"""
+    """业务连接池参数，与发布清单中的 Redis 地址校验分开。"""
 
     connect_timeout_seconds: PositiveInt = Field(strict=True)
     socket_timeout_seconds: PositiveInt = Field(strict=True)
+    max_connections: PositiveInt = Field(default=20, strict=True)
 
 
 class EndpointGuardSettings(_ConfigModel):

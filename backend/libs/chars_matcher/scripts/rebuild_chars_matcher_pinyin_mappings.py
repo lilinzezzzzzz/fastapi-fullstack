@@ -128,7 +128,7 @@ def write_mapping(path: Path, mapping: dict[str, list[str]]) -> None:
         value_json = json.dumps(values, ensure_ascii=False, separators=(",", ":"))
         lines.append(f"{key_json}:{value_json}{suffix}")
     lines.append("}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def iter_unique_single_chars(mapping: dict[str, list[str]]) -> list[str]:

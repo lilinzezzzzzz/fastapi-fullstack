@@ -12,7 +12,8 @@ from libs.lazy_proxy import lazy_proxy
 from libs.logger import logger
 from libs.redis import RedisClient
 
-# 全局变量，初始为 None
+_NOT_INITIALIZED = "Redis is not initialized. Call init_async_redis() first."
+
 _redis_pool: ConnectionPool | None = None
 _raw_redis: Redis | None = None  # 原始 Redis 客户端
 _redis_client: RedisClient | None = None  # 封装后的 Redis 客户端
@@ -24,7 +25,7 @@ def _get_redis_client() -> RedisClient:
     替代直接 import redis_client 变量，防止 import 时为 None 的问题
     """
     if _redis_client is None:
-        raise RuntimeError("Redis is not initialized. Call init_redis() first.")
+        raise RuntimeError(_NOT_INITIALIZED)
     return _redis_client
 
 
@@ -32,10 +33,7 @@ redis_client = lazy_proxy(_get_redis_client)
 
 
 def init_async_redis() -> None:
-    """
-    初始化 Redis 连接池。
-    应在 FastAPI lifespan 或 Celery worker_process_init 中调用。
-    """
+    """在 FastAPI lifespan 中初始化应用共享的 Redis 连接池。"""
     global _redis_pool, _raw_redis, _redis_client
 
     logger.info("Initializing Redis connection...")
@@ -50,7 +48,7 @@ def init_async_redis() -> None:
             socket_timeout=settings.redis.socket_timeout_seconds,
             # 响应超时不代表命令未执行。业务写入不能由驱动自动重放。
             retry=Retry(NoBackoff(), 0),
-            max_connections=getattr(settings, "REDIS_MAX_CONNECTIONS", 20),
+            max_connections=settings.redis.max_connections,
         )
 
     # 创建原始 Redis 客户端实例
@@ -91,6 +89,6 @@ async def get_redis() -> AsyncGenerator[Redis, None]:
     Redis Session 获取上下文管理器
     """
     if _raw_redis is None:
-        raise RuntimeError("Redis is not initialized. Call init_redis() first.")
+        raise RuntimeError(_NOT_INITIALIZED)
 
     yield _raw_redis

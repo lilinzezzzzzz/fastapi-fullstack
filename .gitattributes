@@ -40,6 +40,9 @@
 *.sh    text eol=lf
 *.bash  text eol=lf
 *.zsh   text eol=lf
+/scripts/backend    text eol=lf
+/scripts/deploy     text eol=lf
+/backend/Dockerfile text eol=lf
 
 ###############################################################################
 # 4. Windows 脚本 (必须 CRLF)
@@ -106,19 +109,5 @@
 *.lock      text eol=lf linguist-generated
 poetry.lock text eol=lf linguist-generated
 
-###############################################################################
-# 7. Git Archive 设置 (Export Ignore)
-# 当运行 "git archive" (或在 GitHub 下载 ZIP) 时排除这些文件。
-# 用户下载源码包时不需要看到 CI 配置或 Git 设置。
-###############################################################################
-
-.gitattributes  export-ignore
-/.gitignore     export-ignore
-.editorconfig   export-ignore
-.github/        export-ignore
-.vscode/        export-ignore
-.idea/          export-ignore
-/Dockerfile     export-ignore
-docker-compose.yml export-ignore
-/tests/         export-ignore
-docs/           export-ignore
+# 源码归档保留文档、测试、构建入口和 Git 规则，仅排除 GitHub 平台配置。
+/.github export-ignore

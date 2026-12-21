@@ -1,7 +1,6 @@
 """后端和独立示例共享的测试隔离。这里不加载应用配置、ORM 注册表或可选客户端。"""
 
 import asyncio
-import inspect
 import os
 import shutil
 import subprocess
@@ -33,18 +32,8 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "unit: 单元测试，不依赖外部服务")
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """为异步用例添加 asyncio 标记。"""
-    for item in items:
-        # 为所有 async 测试函数自动添加 asyncio marker
-        if isinstance(item, pytest.Function) and inspect.iscoroutinefunction(
-            item.function
-        ):
-            item.add_marker(pytest.mark.asyncio)
-
-
 @pytest.fixture(autouse=True)
-def isolate_logging() -> Generator[None, None, None]:
+def isolate_logging() -> Generator[None]:
     """绑定真实 Loguru；每个测试自行配置输出，结束后清理自己添加的 sink。"""
     from loguru import logger
 
@@ -63,7 +52,7 @@ def isolate_logging() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def isolate_request_context() -> Generator[None, None, None]:
+def isolate_request_context() -> Generator[None]:
     """为每个测试建立独立上下文，离开时恢复调用方原状态。"""
     from libs.request_context import scoped_values
 
@@ -78,7 +67,7 @@ def anyio_backend() -> str:
 
 
 @pytest_asyncio.fixture
-async def db_engine() -> AsyncGenerator[AsyncEngine, None]:
+async def db_engine() -> AsyncGenerator[AsyncEngine]:
     """每个测试拥有独立的内存库，表由使用它的应用夹具选择。"""
     engine = new_async_engine(database_uri="sqlite+aiosqlite:///:memory:", echo=False)
     try:
@@ -105,7 +94,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 @pytest.fixture
 def postgres_endpoint(
     request: pytest.FixtureRequest,
-) -> Generator[tuple[int, str], None, None]:
+) -> Generator[tuple[int, str]]:
     """仅在集成用例主动申请时创建本地临时库，归还端口和合成密码。"""
     password = "alembic_test%@:/"
     if not request.config.getoption("--run-postgresql-migrations"):
@@ -122,14 +111,13 @@ def postgres_endpoint(
             timeout=10,
         ).stdout.strip()
     )
-    if (
-        not endpoint.startswith("unix://")
-        or os.environ.get("DOCKER_HOST")
-        and os.environ.get("DOCKER_CONTEXT")
+    if not endpoint.startswith("unix://") or (
+        os.environ.get("DOCKER_HOST") and os.environ.get("DOCKER_CONTEXT")
     ):
         pytest.fail("需要无冲突的本地 Docker Unix socket")
     available = subprocess.run(
         ["docker", "info"],
+        check=False,
         capture_output=True,
         text=True,
         timeout=15,
@@ -244,7 +232,16 @@ def check_template(
         assert config.secrets.jwt_secret.get_secret_value() == "test-only"
         assert "test-only" not in repr(config)
         assert "secrets" not in config.model_dump()
-        assert set(tomllib.loads(original)["app"]) == set(AppSettings.model_fields)
+        template = tomllib.loads(original)
+        assert set(template["app"]) == set(AppSettings.model_fields)
+        assert (
+            template["redis"]["max_connections"] == config.redis.max_connections == 20
+        )
+        assert (
+            template["db"]["slow_query_threshold_seconds"]
+            == config.db.slow_query_threshold_seconds
+            == 0.5
+        )
         path.write_text(
             original.replace('environment = "local"', 'environment = "preview-42"')
         )
@@ -296,7 +293,7 @@ def check_template(
 @pytest.fixture
 def redis_endpoint(
     postgres_endpoint: tuple[int, str],
-) -> Generator[tuple[str, int], None, None]:
+) -> Generator[tuple[str, int]]:
     """与 PostgreSQL 共用已核对的本地 Docker 上下文，独立创建 Redis。"""
     container = subprocess.run(
         [
@@ -327,6 +324,7 @@ def redis_endpoint(
         while True:
             ping = subprocess.run(
                 ["docker", "exec", container, "redis-cli", "ping"],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=5,

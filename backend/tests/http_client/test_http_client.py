@@ -194,7 +194,8 @@ class TestAsyncHttpClient:
         yield client
         await client.close()
 
-    async def test_client_initialization(self):
+    @pytest.mark.asyncio
+    async def test_client_initialization(self) -> None:
         """测试客户端初始化"""
         client = AsyncHttpClient(
             base_url="https://test.com",
@@ -209,13 +210,14 @@ class TestAsyncHttpClient:
 
         await client.close()
 
-    async def test_context_manager(self):
+    @pytest.mark.asyncio
+    async def test_context_manager(self) -> None:
         """测试上下文管理器"""
         async with AsyncHttpClient(base_url="https://test.com") as client:
             assert client is not None
             assert isinstance(client, AsyncHttpClient)
 
-    async def test_get_error_message_success(self):
+    def test_get_error_message_success(self) -> None:
         """测试获取错误消息（成功场景）"""
         mock_response = MagicMock()
         mock_response.text = "Error message"
@@ -224,7 +226,7 @@ class TestAsyncHttpClient:
         msg = AsyncHttpClient._get_error_message(mock_response)
         assert msg == "Error message"
 
-    async def test_get_error_message_failure(self):
+    def test_get_error_message_failure(self) -> None:
         """测试获取错误消息（失败场景）"""
         mock_response = MagicMock()
         mock_response.status_code = 500

@@ -44,7 +44,6 @@ llm = [
     "openai>=3.66.0",
     "httpx2>=2.18.1",
     "jiter>=0.13.0",
-    "async-lru>=2.2.0",
 ]
 
 vector = [
@@ -54,7 +53,6 @@ vector = [
     "numpy>=2.4.2",
     "pandas>=3.0.1",
     "python-dotenv>=1.2.2",
-    "tqdm>=4.67.3",
 ]
 
 ai = [
@@ -68,10 +66,8 @@ celery = [
     "billiard>=4.2.4",
     "amqp>=5.3.1",
     "vine>=5.1.0",
-    "celery-redbeat>=2.3.3",
     "click>=8.3.1",
     "python-dateutil>=2.9.0.post0",
-    "pytz>=2025.2",
     "tzlocal>=5.3.1",
 ]
 
@@ -93,7 +89,13 @@ storage = [
 
 chars = [
     "pypinyin>=0.55.0",
-    "wordfreq>=3.1.1",
+]
+
+# 仅供离线重建。该 OpenCC 实现与现有字典的简繁筛选结果一致。
+chars-rebuild = [
+    "fastapi-fullstack[chars]",
+    "opencc-python-reimplemented==0.1.7",
+    "wordfreq[jieba]>=3.1.1",
 ]
 
 grpc = [
@@ -103,26 +105,16 @@ grpc = [
 
 [dependency-groups]
 dev = [
-    "pip>=25.3",
-    "setuptools>=79.0.1",
-    "wheel>=0.45.1",
     "pytest",
     "pytest-asyncio",
     "black",
     "mypy",
     "types-redis",
-    "types-pytz",
-    "pandas-stubs>=2.3.3.251201",
-    "twisted>=25.5.0",
-    "pytest-tornasync>=0.6.0.post2",
-    "pytest-trio>=0.8.0",
-    "pytest-twisted>=1.14.3",
     "ruff>=0.15.15",
     "asyncpg-stubs>=0.31.3",
     "httpx2>=2.18.1",
     "celery-types>=0.24.0",
     "boto3-stubs>=1.42.59",
-    "trio>=0.33.0",
     "httpx>=0.28.1",
 ]
 
@@ -134,7 +126,6 @@ default-groups = []
 name = "aliyun"
 url = "https://mirrors.aliyun.com/pypi/simple"
 default = true
-python-downloads = false
 
 [tool.pytest.ini_options]
 markers = [

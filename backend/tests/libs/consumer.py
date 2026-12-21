@@ -398,6 +398,7 @@ async def chars() -> None:
 
     await preload()
     assert default_chars_matcher.resolve_text_to_pinyin("中") == "zhong"
+    assert not {"opencc", "wordfreq", "jieba"}.intersection(sys.modules)
 
 
 async def tracing() -> None:

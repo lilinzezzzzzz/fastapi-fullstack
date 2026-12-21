@@ -16,6 +16,7 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 
 - 增加常规业务接口，按[核心业务开发步骤](backend/README.md#新增普通业务)接入路由、认证和数据访问。
 - 需要独立的 SDK 或存储后端，按[可选组件接入步骤](backend/libs/README.md#新增可选组件)验证最小安装。
+- 为应用增加检索能力，参阅[向量检索与 RAG 接入指南](docs/rag/vector_retrieval_guide.md)。
 - 接口开发见 [HTTP 教程](backend/examples/api/README.md)。
 
 ## 本地开发
@@ -122,7 +123,8 @@ Worker、Beat 与 `backend/examples/llm/` 的工具调用和 MCP 脚本均已退
 隔离业务资源，只迁移一次，分别执行预检和 `up`。例如 A、B 分别用 `core-a`、`core-b` 和 8000、8001，
 不要让 HTTP 示例同时占用 8001。同机固定端口不使用 `--scale api=2`，客户端直接选择端口。
 在 A 注册、B 查询当前用户并登出，A 再次查询应返回 40001。停止 A 后确认 B 仍就绪。
-每个 API 进程的主库连接上限为 10 + 20，启用读库时另有 20 + 30，Redis 上限 20。
+每个 API 进程的主库连接上限为 10 + 20，启用读库时另有 20 + 30。
+业务 Redis 连接池上限由 `redis.max_connections` 控制，默认每进程 20。
 双实例对应主库 60、读库 100、Redis 40。滚动期间按新旧实例同时在场的峰值计，再为迁移、其他客户端和运维预留余量。
 核心部署只启动 API，不启动 Celery Worker 或 Beat。CPU 和内存需另行核算，这些理论上限不代表生产可承载副本数。
 Docker `local` 按容器轮转日志。删除重建前完成必要的外部采集，详见[日志说明](docs/logging/log_rotation.md)。

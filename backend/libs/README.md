@@ -4,6 +4,8 @@
 只导入所需名称。通配导入会请求所有公开实现，可能需要全部 SDK。
 使用 Python 3.14，具体版本以 [uv.lock](../uv.lock) 为准。
 
+串联向量化、检索和上下文组装时，参阅[向量检索与 RAG 接入指南](../../docs/rag/vector_retrieval_guide.md)。
+
 ## 新增可选组件
 
 以[对象存储](oss/__init__.py)增加一种后端为例。
@@ -62,11 +64,37 @@ uv run --locked --all-extras --group dev python -m pytest -q tests/libs
 | crypter | cryptography | 无 | `AESCipher` 本地加解密 |
 | smart_types | pydantic、annotated-types | utils.float 和 timer | `SmartInt` 解析数字字符串 |
 | tracing | opentelemetry-api、opentelemetry-sdk、opentelemetry-exporter-otlp-proto-http | request_context | 复用上下文 Trace ID。启用导出时由初始化方 `shutdown_tracing()` |
-| chars_matcher | anyio、pypinyin | concurrency | 携带 `chars/` 字典，`preload()` 后查拼音。重建脚本另用 wordfreq 和 opencc，不参与运行 |
+| chars_matcher | anyio、pypinyin | concurrency | 携带 `chars/` 字典，`preload()` 后查拼音。重建依赖见[重建拼音字典](#重建拼音字典) |
 | files | anyio | 无 | `AnyioFile.write` 和 `read` 自动关闭，提前退出流式迭代时关闭生成器 |
 | ids | 无 | 无 | `uuid7_unique_id()` |
 | lazy_proxy | 无 | 无 | `lazy_proxy(getter)` 延迟读取属性，目标对象由创建方管理 |
 | request_context | 无 | 无 | `scoped_values` 退出后恢复上下文 |
+
+## 重建拼音字典
+
+仅做匹配时选择 `--extra chars`。维护字典时选择 `--extra chars-rebuild`，它包含 `chars`。
+两个发行包 `opencc` 和 `opencc-python-reimplemented` 都提供 `import opencc`，简繁转换结果可能不同。
+这里使用锁定的 `opencc-python-reimplemented`，并通过 `wordfreq[jieba]` 安装中文分词依赖。避免混装。
+
+在独立的干净工程副本中，从 `backend/` 执行以下命令验证重建环境。
+
+```bash
+uv sync --locked --extra chars-rebuild
+uv run --no-sync python tests/check_install.py chars-rebuild
+```
+
+安装检查只在临时目录运行重建脚本。两份字典副本末尾各多加一个换行，确保漏写任一文件时检查会失败。
+重建结果须使用 LF 换行，并与仓库字典逐字节一致，包括候选字顺序。
+完整开发环境可以直接运行以下测试，无需切换安装组合。
+
+```bash
+uv run --locked --all-extras --group dev python -m pytest -q tests/libs/test_consumers.py -k chars
+```
+
+只有需要更新字典时才直接运行[重建脚本](chars_matcher/scripts/rebuild_chars_matcher_pinyin_mappings.py)。
+该脚本以现有字典为输入，会原地覆盖 `chars/pinyin/` 下的 `pinyin_chars.json` 和 `surname_pinyin_chars.json`。
+在已安装重建依赖的副本中执行 `uv run --no-sync python libs/chars_matcher/scripts/rebuild_chars_matcher_pinyin_mappings.py`，
+检查候选集合、多音字和排序差异后再采用结果。字形字典不参与该操作。
 
 ## 第三方客户端边界
 
