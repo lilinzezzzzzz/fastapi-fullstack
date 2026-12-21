@@ -17,6 +17,8 @@ libs.logger - 统一的日志管理包
     logger.info("Application started")
 """
 
+from __future__ import annotations
+
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,18 +34,18 @@ if TYPE_CHECKING:
     from loguru import Logger
 
 # 内部持有真实对象（延迟初始化）
-_logger_manager: "LoggerHandler | None" = None
-_logger: "Logger | None" = None
+_logger_manager: LoggerHandler | None = None
+_logger: Logger | None = None
 
 
 # --- Getter 函数 ---
-def _get_logger() -> "Logger":
+def _get_logger() -> Logger:
     if _logger is None:
         raise RuntimeError("Logger not initialized. Call init_logger() first.")
     return _logger
 
 
-def _get_logger_manager() -> "LoggerHandler":
+def _get_logger_manager() -> LoggerHandler:
     if _logger_manager is None:
         raise RuntimeError("LoggerHandler not initialized. Call init_logger() first.")
     return _logger_manager
@@ -59,7 +61,7 @@ def init_logger(
     log_format: LogFormat = LogFormat.TEXT,
     write_to_file: bool = False,
     write_to_console: bool = True,
-) -> "Logger":
+) -> Logger:
     """
     初始化应用层 Logger。
 
@@ -88,7 +90,7 @@ def init_logger(
     return _logger
 
 
-def get_logger_manager() -> "LoggerHandler":
+def get_logger_manager() -> LoggerHandler:
     """获取当前的 LoggerHandler 实例（需先调用 init_logger）"""
     return _get_logger_manager()
 
@@ -97,17 +99,13 @@ def get_logger_manager() -> "LoggerHandler":
 logger = lazy_proxy(_get_logger)
 
 # --- 公开 API ---
+# 日志处理器、格式与时区类型、初始化函数和日志代理
 __all__ = [
-    # 类
-    "LoggerHandler",
     "InterceptHandler",
-    # 枚举
     "LogFormat",
-    # 类型别名
+    "LoggerHandler",
     "TimezoneType",
-    # 初始化函数
-    "init_logger",
     "get_logger_manager",
-    # Logger 实例
+    "init_logger",
     "logger",
 ]

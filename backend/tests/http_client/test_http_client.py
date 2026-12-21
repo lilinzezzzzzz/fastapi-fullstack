@@ -13,7 +13,7 @@ class _ResponseStream(httpx2.AsyncByteStream):
     def __init__(self) -> None:
         self.closed = False
 
-    async def __aiter__(self) -> AsyncGenerator[bytes, None]:
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
         yield b"first"
         yield b"second"
 
@@ -25,7 +25,7 @@ class _ResponseStream(httpx2.AsyncByteStream):
 @pytest_asyncio.fixture
 async def streaming_client(
     request: pytest.FixtureRequest,
-) -> AsyncGenerator[tuple[AsyncHttpClient, _ResponseStream], None]:
+) -> AsyncGenerator[tuple[AsyncHttpClient, _ResponseStream]]:
     stream = _ResponseStream()
     status_code = getattr(request, "param", 200)
     transport = httpx2.MockTransport(

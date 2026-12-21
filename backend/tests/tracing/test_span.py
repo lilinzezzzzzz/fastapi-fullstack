@@ -204,9 +204,11 @@ async def test_json_logs_use_request_context_trace_id_without_span_id(
 
 
 def test_span_context_rejects_sync_usage_and_invalid_arguments() -> None:
-    with pytest.raises(TypeError, match="asynchronous context manager"):
-        with span_context("sync"):
-            pass
+    with (
+        pytest.raises(TypeError, match="asynchronous context manager"),
+        span_context("sync"),
+    ):
+        pass
 
     with pytest.raises(ValueError, match="span_name cannot be empty"):
         span_context("  ")

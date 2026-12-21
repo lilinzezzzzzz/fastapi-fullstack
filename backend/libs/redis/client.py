@@ -17,7 +17,6 @@ SessionProvider = Callable[[], AbstractAsyncContextManager[Redis]]
 class RedisOperationError(Exception):
     """Redis 操作异常"""
 
-    pass
 
 
 def handle_redis_exception(func):
@@ -33,7 +32,7 @@ def handle_redis_exception(func):
             # 已经是 RedisOperationError，直接抛出避免重复包装
             raise
         except Exception as e:
-            raise RedisOperationError(f"Redis error in '{func.__name__}': {repr(e)} | args: {args}") from e
+            raise RedisOperationError(f"Redis error in '{func.__name__}': {e!r} | args: {args}") from e
 
     return wrapper
 

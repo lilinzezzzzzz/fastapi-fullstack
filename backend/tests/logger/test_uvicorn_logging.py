@@ -20,7 +20,7 @@ LOG_CONFIG = str(
 
 
 @pytest.fixture(autouse=True)
-def isolate_logging(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def isolate_logging(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
     sources = [
         logging.getLogger(name)
         for name in (

@@ -82,7 +82,7 @@ class AsyncHttpClient:
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-    ) -> AsyncGenerator[httpx2.Response, None]:
+    ) -> AsyncGenerator[httpx2.Response]:
         req_timeout = timeout or self.timeout
         method = method.upper()
 
@@ -229,7 +229,7 @@ class AsyncHttpClient:
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         timeout: int | None = None,
-    ) -> AsyncGenerator[bytes, None]:
+    ) -> AsyncGenerator[bytes]:
         """
         通用流式请求
         """

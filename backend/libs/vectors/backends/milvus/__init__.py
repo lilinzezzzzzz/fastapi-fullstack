@@ -86,8 +86,8 @@ def create_milvus_backend(
 __all__ = [
     "FullTextSearchSpec",
     "MilvusBackend",
-    "MilvusCollectionSpec",
     "MilvusClient",
+    "MilvusCollectionSpec",
     "connect_milvus",
     "connections",
     "create_milvus_backend",

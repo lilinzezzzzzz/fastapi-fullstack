@@ -155,9 +155,9 @@ class SearchExecutionPlan:
 
 __all__ = [
     "DEFAULT_HNSW_SEARCH_EF",
-    "FullTextSearchSpec",
     "MILVUS_HOST",
     "MILVUS_PORT",
+    "FullTextSearchSpec",
     "MilvusCollectionSpec",
     "MilvusConsistencyLevel",
     "MilvusDenseIndexType",

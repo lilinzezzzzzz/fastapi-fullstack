@@ -322,7 +322,7 @@ async def test_owned_writes_accept_zero_argument_session_provider(
     operation,
 ):
     @asynccontextmanager
-    async def provider() -> AsyncGenerator[AsyncSession, None]:
+    async def provider() -> AsyncGenerator[AsyncSession]:
         async with db_session() as session:
             yield session
 

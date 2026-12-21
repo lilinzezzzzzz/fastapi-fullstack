@@ -23,7 +23,7 @@ def __getattr__(name: str) -> object:
 
 
 __all__ = [
-    "OpenAIEmbeddingsClient",
     "OpenAIChatCompletionsClient",
+    "OpenAIEmbeddingsClient",
     "OpenAIResponsesClient",
 ]

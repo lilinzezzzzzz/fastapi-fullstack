@@ -72,6 +72,7 @@ def test_invalid_app_stops_before_uv(tmp_path: Path, args: tuple[str, ...]) -> N
     result = subprocess.run(
         [script, "--app", *args],
         env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
+        check=False,
         capture_output=True,
         timeout=5,
     )

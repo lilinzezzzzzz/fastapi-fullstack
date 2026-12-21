@@ -188,7 +188,7 @@ class OpenAIResponsesClient(BaseOpenAIClient):
         temperature: float | None = None,
         reasoning: Reasoning | None = None,
         **kwargs: Any,
-    ) -> AsyncGenerator[ResponseStreamEvent, None]:
+    ) -> AsyncGenerator[ResponseStreamEvent]:
         """逐个返回完整事件；消费方负责处理 completed/incomplete/failed。
 
         提前停止消费时应关闭本生成器（例如使用 contextlib.aclosing）。

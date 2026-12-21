@@ -107,7 +107,7 @@ class AppSettings(_ConfigModel):
         return f"{self.docs_path.rstrip('/')}/oauth2-redirect"
 
     @model_validator(mode="after")
-    def validate_documentation_routes(self) -> "AppSettings":
+    def validate_documentation_routes(self) -> AppSettings:
         if (self.docs_enabled or self.redoc_enabled) and not self.openapi_enabled:
             raise ValueError("docs_enabled and redoc_enabled require openapi_enabled")
 
@@ -134,7 +134,7 @@ class LogSettings(_ConfigModel):
     write_to_console: bool
 
     @model_validator(mode="after")
-    def validate_output(self) -> "LogSettings":
+    def validate_output(self) -> LogSettings:
         """校验日志至少有一个输出目标，且文件输出必须配置目录。"""
         if not self.write_to_file and not self.write_to_console:
             raise ValueError(
@@ -166,7 +166,7 @@ class OtelSettings(_ConfigModel):
         return value
 
     @model_validator(mode="after")
-    def validate_tracing_exporter(self) -> "OtelSettings":
+    def validate_tracing_exporter(self) -> OtelSettings:
         """启用 tracing 时必须配置真实的 OTLP/HTTP Trace 接收端。"""
         if self.tracing_enabled and self.exporter_otlp_traces_endpoint is None:
             raise ValueError(
@@ -233,7 +233,7 @@ class DatabaseSettings(_ConfigModel):
         return value
 
     @model_validator(mode="after")
-    def validate_backend_options(self) -> "DatabaseSettings":
+    def validate_backend_options(self) -> DatabaseSettings:
         if self.type == "postgresql":
             if self.host is None or self.port is None or self.username is None:
                 raise ValueError("PostgreSQL requires db.host, db.port and db.username")
@@ -327,7 +327,7 @@ class Settings(FileSettings):
         return self._root
 
     @model_validator(mode="after")
-    def validate_credentials(self) -> "Settings":
+    def validate_credentials(self) -> Settings:
         if not self.secrets.jwt_secret.get_secret_value().strip():
             raise ValueError("JWT signing key required")
         aes_key = self.secrets.aes_secret.get_secret_value()

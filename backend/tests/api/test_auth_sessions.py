@@ -76,7 +76,7 @@ def session_cache(mock_redis: MagicMock) -> tuple[AuthCache, dict[str, str]]:
     )
 
     @asynccontextmanager
-    async def redis_session() -> AsyncGenerator[Redis, None]:
+    async def redis_session() -> AsyncGenerator[Redis]:
         yield mock_redis
 
     return AuthCache(RedisClient(redis_session), namespace="sample:test"), values
@@ -96,7 +96,7 @@ async def test_profile_ownership_and_session_lifecycle(
     reads = 0
 
     @asynccontextmanager
-    async def replica(autoflush: bool = True) -> AsyncGenerator[AsyncSession, None]:
+    async def replica(autoflush: bool = True) -> AsyncGenerator[AsyncSession]:
         nonlocal reads
         reads += 1
         async with db_session(autoflush=autoflush) as session:
@@ -248,7 +248,7 @@ async def test_duplicate_local_identity_checks_primary(
             UserDao(session_provider=db_session, read_session_provider=replica)
         ),
     )
-    body = dict(username="alice", phone="13800000001", password="private-detail")
+    body = {"username": "alice", "phone": "13800000001", "password": "private-detail"}
     async with _client(service) as client:
         assert (await client.post("auth/register", json=body)).json()["code"] == 20000
         for change in ({"phone": "13800000002"}, {"username": "other"}):

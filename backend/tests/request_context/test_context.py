@@ -99,9 +99,11 @@ def test_scoped_values_restores_nested_context_after_exception():
     init(trace_id="outer-trace")
 
     with scoped_values(trace_id="middle-trace"):
-        with pytest.raises(RuntimeError, match="scope failed"):
-            with scoped_values(trace_id="inner-trace"):
-                raise RuntimeError("scope failed")
+        with (
+            pytest.raises(RuntimeError, match="scope failed"),
+            scoped_values(trace_id="inner-trace"),
+        ):
+            raise RuntimeError("scope failed")
 
         assert get_trace_id() == "middle-trace"
 

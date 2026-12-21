@@ -21,10 +21,9 @@ def temporary_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"):
         monkeypatch.delenv(key, raising=False)
     path = tmp_path / "d.sock"
-    with socket.socket(socket.AF_UNIX) as sock:
-        with monkeypatch.context() as local:
-            local.chdir(tmp_path)
-            sock.bind(path.name)
+    with socket.socket(socket.AF_UNIX) as sock, monkeypatch.context() as local:
+        local.chdir(tmp_path)
+        sock.bind(path.name)
     return f"unix://{path}"
 
 

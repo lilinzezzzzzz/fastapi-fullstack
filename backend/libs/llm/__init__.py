@@ -35,13 +35,13 @@ def __getattr__(name: str) -> object:
 
 __all__ = [
     "CHAT_COMPLETIONS_CAPABILITIES",
+    "ChatCompletionsCapabilities",
     "OpenAIChatCompletionsClient",
-    "OpenAIResponsesClient",
-    "OpenAIEmbeddingsClient",
     "OpenAIClientError",
+    "OpenAIEmbeddingsClient",
+    "OpenAIResponsesClient",
     "ResponseFailedError",
     "ResponseIncompleteError",
-    "ChatCompletionsCapabilities",
     "StructuredOutputMode",
     "StructuredOutputParseError",
     "StructuredOutputRefusalError",

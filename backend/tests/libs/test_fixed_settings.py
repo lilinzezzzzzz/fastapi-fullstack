@@ -19,7 +19,7 @@ class Settings(FileSettings):
     secrets: Credentials
 
     @model_validator(mode="after")
-    def require_token(self) -> "Settings":
+    def require_token(self) -> Settings:
         if not self.secrets.TOKEN.get_secret_value():
             raise ValueError("private-marker")
         return self
@@ -148,7 +148,7 @@ def test_validation_runs_once(tmp_path: Path) -> None:
         token: SecretStr = Field(validation_alias="TOKEN")
 
         @model_validator(mode="after")
-        def validate_token(self) -> "Secrets":
+        def validate_token(self) -> Secrets:
             calls.append("token")
             return self
 
@@ -156,7 +156,7 @@ def test_validation_runs_once(tmp_path: Path) -> None:
         secrets: Secrets
 
         @model_validator(mode="after")
-        def validate_app(self) -> "Application":
+        def validate_app(self) -> Application:
             calls.append("app")
             return self
 

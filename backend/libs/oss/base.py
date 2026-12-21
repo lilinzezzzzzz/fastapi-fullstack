@@ -8,7 +8,7 @@ class StorageType(StrEnum):
     S3 = "s3"
 
 
-_STORAGE_REGISTRY: dict[StorageType, type["BaseStorage"]] = {}
+_STORAGE_REGISTRY: dict[StorageType, type[BaseStorage]] = {}
 
 
 def register_storage(storage_type: StorageType):

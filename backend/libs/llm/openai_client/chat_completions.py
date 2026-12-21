@@ -425,7 +425,7 @@ class OpenAIChatCompletionsClient(BaseOpenAIClient):
         thinking: bool | ThinkingMode | str | None = None,
         reasoning_effort: str | None = None,
         **kwargs: Any,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create a streaming chat completion and yield text deltas."""
         params = self._get_completion_params(
             messages,

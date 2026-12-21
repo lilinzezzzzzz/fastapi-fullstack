@@ -6,7 +6,7 @@ from app.core.exception import AppException
 __all__ = [
     "AppException",
     "GlobalErrors",
-    "errors",
-    "StreamTimeoutError",
     "StreamError",
+    "StreamTimeoutError",
+    "errors",
 ]

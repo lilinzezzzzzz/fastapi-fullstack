@@ -573,7 +573,7 @@ class DocumentContextAssembler:
                     values.append(value)
             if not values:
                 continue
-            unique_values = {value for value in values}
+            unique_values = set(values)
             if len(unique_values) == 1:
                 return values[0]
             return self._format_range(values=values)

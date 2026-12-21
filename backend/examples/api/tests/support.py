@@ -39,7 +39,7 @@ def write_template(root: Path, source: Path) -> None:
 @contextmanager
 def serve(
     root: Path, factory: str
-) -> Generator[tuple[httpx2.Client, subprocess.Popen[bytes], Path], None, None]:
+) -> Generator[tuple[httpx2.Client, subprocess.Popen[bytes], Path]]:
     """向 Uvicorn 传入已绑定的回环端口，在进程退出后检查 JSON 日志。"""
     log = root / "server.log"
     with socket.socket() as sock, log.open("w") as output:

@@ -12,7 +12,7 @@ from libs.logger import InterceptHandler, LogFormat, LoggerHandler
 
 
 @pytest.fixture(autouse=True)
-def isolate_loguru() -> Generator[None, None, None]:
+def isolate_loguru() -> Generator[None]:
     logger.remove()
     yield
     logger.remove()

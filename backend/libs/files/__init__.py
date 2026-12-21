@@ -64,7 +64,7 @@ class AnyioFile:
         chunk_size: int = 1024 * 64,  # 默认 64KB
         mode: str = "rb",
         encoding: str | None = "utf-8",
-    ) -> AsyncGenerator[bytes | str, None]:
+    ) -> AsyncGenerator[bytes | str]:
         """
         [新增] 分块读取大文件（生成器）。
         适用于无法一次性加载到内存的大文件。
@@ -91,7 +91,7 @@ class AnyioFile:
 
     async def read_lines(
         self, encoding: str | None = "utf-8", strip_newline: bool = False
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """
         [新增] 逐行读取大文本文件（生成器）。
         适用于处理大日志文件或 CSV。

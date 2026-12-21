@@ -25,7 +25,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
-def isolate_settings_cache() -> Generator[None, None, None]:
+def isolate_settings_cache() -> Generator[None]:
     """只重置已加载的应用配置，不触发其他业务模块导入。"""
     config_module = sys.modules.get("app.config")
     if config_module is not None:
@@ -92,7 +92,7 @@ async def db_session(
 async def db_session_with_rollback(
     db_engine: AsyncEngine,
     db_session: async_sessionmaker[AsyncSession],
-) -> AsyncGenerator[AsyncSession, None]:
+) -> AsyncGenerator[AsyncSession]:
     """独立的外层事务在测试结束时回滚，异常退出时也会释放连接。"""
     async with db_engine.connect() as connection:
         await connection.begin()
@@ -109,7 +109,7 @@ async def db_session_with_rollback(
 
 
 @pytest_asyncio.fixture(scope="function")
-async def redis_client() -> AsyncGenerator[Redis, None]:
+async def redis_client() -> AsyncGenerator[Redis]:
     """仅使用显式提供的隔离测试目标，不清空调用方的数据库。"""
     url = os.getenv("TEST_REDIS_URL")
     if not url:
@@ -124,7 +124,7 @@ async def redis_client() -> AsyncGenerator[Redis, None]:
 
 
 @pytest_asyncio.fixture(scope="function")
-async def mock_redis() -> AsyncGenerator[MagicMock, None]:
+async def mock_redis() -> AsyncGenerator[MagicMock]:
     """
     提供 Mock Redis 客户端。
 
@@ -259,7 +259,7 @@ def mock_config():
 
 
 @pytest.fixture(autouse=True)
-def cleanup_after_test() -> Generator[None, None, None]:
+def cleanup_after_test() -> Generator[None]:
     """
     自动清理 fixture，在每个测试后执行。
 

@@ -63,6 +63,7 @@ raise SystemExit(pytest.main({arguments!r}, plugins=[VerifyCollection()]))
         [sys.executable, "-c", script],
         cwd=PROJECT_ROOT,
         env=environment,
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,

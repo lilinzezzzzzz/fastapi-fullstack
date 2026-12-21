@@ -100,9 +100,9 @@ def test_runtime_dependencies() -> None:
     logging_config = Path("entrypoints/uvicorn_logging.json")
     config = json.loads((ROOT / logging_config).read_text(encoding="utf-8"))
     for handler in config["handlers"].values():
-        if target := handler.get("()"):
-            if reason := _violation(logging_config, target):
-                violations.append(f"{logging_config} {reason} → {target}")
+        target = handler.get("()")
+        if target and (reason := _violation(logging_config, target)):
+            violations.append(f"{logging_config} {reason} → {target}")
     assert not violations, "\n".join(violations)
 
 
