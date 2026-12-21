@@ -11,11 +11,10 @@ Collector pipeline、持久化后端和真实 Trace 查询链路尚未在本仓�
 
 | 能力 | 当前状态 | 代码或配置依据 |
 | --- | --- | --- |
-| Trace 生成 | 已实现 | `pkg.tracing` 提供进程级 runtime 和 `span_context` |
+| Trace 生成 | 已实现 | `libs.tracing` 提供进程级 runtime 和 `span_context` |
 | FastAPI 请求与框架 Span | 已实现 | FastAPI 原生 telemetry 创建 `SERVER` Span，以及依赖解析、endpoint、序列化和 `BackgroundTasks` Span |
 | 业务与校验错误响应 | 已实现 | FastAPI exception handler 返回现有错误信封；请求 Span 仍显式标记错误，校验失败日志使用框架原生采集 |
 | 业务 Span | 已实现 | 业务代码使用 `async with span_context(...)` 手动埋点 |
-| Celery Worker tracing runtime | 已实现 | Worker 启动和关闭 hook 初始化、关闭 runtime |
 | OTLP Trace 上报 | 已实现 | `BatchSpanProcessor + OTLPSpanExporter` 使用 OTLP/HTTP 上报 |
 | 请求 ID 与日志关联 | 已实现 | recorder 将当前 Trace ID 写入 request context 和日志，响应返回 `traceparent`，关闭 tracing 后仍可使用 |
 | W3C 入口上下文 | 已实现 | 使用标准 Propagator 提取 `traceparent` / `tracestate`；开启采集时 FastAPI 保留远端父 Span 和采样决定 |
@@ -54,8 +53,8 @@ flowchart LR
 
 ### 2.2 配置所有权
 
-OpenTelemetry 配置由 [`internal/config.py`](../../internal/config.py) 声明，实际环境值维护在
-`configs/app.{APP_ENV}.toml`：
+OpenTelemetry 配置由 [`app/config.py`](../../backend/app/config.py) 声明，实际环境值维护在
+`configs/app.toml`：
 
 | 配置项 | 作用 |
 | --- | --- |
@@ -73,7 +72,7 @@ endpoint 可以指向 Collector，也可以指向原生支持 OTLP/HTTP 的可�
 认证凭证、Token 或 TLS 私钥不得写入普通环境模板或文档示例。
 
 上述五个 telemetry 开关均由 `Settings` 传入 FastAPI。新增的四个配置项必须在 TOML 配置中显式声明，
-已有外部配置文件升级时需要同步补齐。仓库四种环境中新增项的初始配置为：
+已有外部配置文件升级时需要同步补齐。开发模板中的初始配置为：
 
 ```toml
 [otel]
@@ -89,7 +88,7 @@ exporter，因此当前校验明确拒绝 `true`。支持该模式需要同时�
 
 ### 2.3 Runtime 与进程生命周期
 
-[`pkg/tracing/otel.py`](../../pkg/tracing/otel.py) 负责创建进程级 `TracerProvider`：
+[`libs/tracing/otel.py`](../../backend/libs/tracing/otel.py) 负责创建进程级 `TracerProvider`：
 
 ```text
 TracerProvider
@@ -100,8 +99,8 @@ TracerProvider
 ```
 
 - FastAPI lifespan 在应用启动时调用 `init_tracing()`，关闭时调用 `shutdown_tracing()`。
-- FastAPI 原生 telemetry 复用该全局 Provider，按配置控制请求与 operation spans；recorder 负责请求关联上下文。
-- Celery Worker hook 在 Worker 进程启动和关闭时执行相同生命周期。
+- FastAPI 原生 telemetry 缓存的 tracer 在使用时解析当前生命周期的 Provider。同一应用实例顺序重启后，
+  请求、框架和业务 Span 使用新生命周期的导出器，不占用 SDK 的全局一次性注册。recorder 负责请求关联上下文。
 - runtime 拥有的 Provider 在关闭时执行 shutdown，从而处理 Processor 中尚未导出的 Span。
 - 上下文传播使用标准 W3C Propagator；runtime 负责 Provider/exporter 的创建和关闭。
 - tracing 关闭时，`span_context` 返回 non-recording Span，业务调用点不需要编写配置分支。
@@ -151,7 +150,7 @@ Trace ID 只能用于关联查询，不能用于认证、授权或幂等判断�
 
 ### 2.5 业务埋点与日志关联
 
-业务代码统一从 `pkg.tracing` 导入 `span_context`：
+业务代码统一从 `libs.tracing` 导入 `span_context`：
 
 ```python
 async with span_context("order.create") as span:
@@ -167,7 +166,7 @@ FastAPI 原生 server span 会记录 `url.query`，框架只 redact `sig`、`X-A
 异常由 `span_context` 记录为 exception event 并设置错误状态；业务异常仍按原有应用语义传播或转换，
 不能因为可观测性链路失败而改变业务结果。
 
-日志处理器只从 `pkg.request_context` 读取 `trace_id`，由 recorder 保证它与实际请求 Span 的 ID 一致；
+日志处理器只从 `libs.request_context` 读取 `trace_id`，由 recorder 保证它与实际请求 Span 的 ID 一致；
 关闭 tracing 后仍保留同一日志关联入口。普通日志不输出 `span_id`；
 Span 身份和父子关系由 Trace 数据自身保留。日志中的 `trace_id` 只建立关联字段，不代表 Log 已通过
 OpenTelemetry 导出；当前 Log 仍走项目既有日志处理链路。
@@ -179,10 +178,10 @@ OpenTelemetry 导出；当前 Log 仍走项目既有日志处理链路。
 `middleware.auth.internal` Span。依赖解析 Span 覆盖整个解析阶段，不提供原有两个认证 Span 的独立耗时；
 关闭 `operation_spans` 后也不再生成认证 Span，显式业务 Span 仍可使用。
 现有仪表盘或查询若按旧名称、父子层级过滤，需要同步适配。FastAPI 的 BackgroundTasks 在响应 Span 结束后
-继续保持同一 Trace；项目自管后台 TaskGroup 和 Celery 的生命周期保持各自原有边界。
+继续保持同一 Trace。
 
 路由内的 `AppException` 和 `RequestValidationError` 通过
-[`internal/middlewares/exceptions.py`](../../internal/middlewares/exceptions.py) 中的 FastAPI exception handler
+[`app/middlewares/exceptions.py`](../../backend/app/middlewares/exceptions.py) 中的 FastAPI exception handler
 转换为现有错误信封，不再重新抛给 recorder。FastAPI 已在校验失败时生成 `fastapi.validation.failed` 日志，
 应用不重复发送该日志。错误信封仍可能使用 HTTP 200，因此保留对当前请求 Span 的 exception event 和
 `ERROR` 状态标记，避免将业务失败误判为正常请求。
@@ -190,14 +189,14 @@ OpenTelemetry 导出；当前 Log 仍走项目既有日志处理链路。
 recorder 只兜底未处理异常和用户 middleware 抛出的异常，并保留响应开始后不发送第二个错误响应的行为。
 这类异常被转换后不会再到达 FastAPI 外层的异常观察器，因此开启 `logs_enabled` 时仍补发一次
 `http.server.request.exception`，instrumentation scope 使用记录所在模块的
-`internal.middlewares.exceptions`。错误信封使用 HTTP 200，显式错误标记和异常日志是该响应语义所需的
+`app.middlewares.exceptions`。错误信封使用 HTTP 200，显式错误标记和异常日志是该响应语义所需的
 当前功能；关闭 tracing 后仍保持日志与响应的 Trace ID 一致。
-其余框架采集继续交给 FastAPI，Provider/exporter、业务 Span、Celery runtime 和无采集传播保留现有实现。
+其余框架采集继续交给 FastAPI，Provider/exporter、业务 Span 和无采集传播保留现有实现。
 
 ### 2.6 Trace 查询与验证边界
 
 logger-span demo 的模拟接口、mock 查询接口和查看器页面已移除。启用 tracing 后，应用仍通过真实
-请求、业务埋点和 Celery Worker 生成 Span，由现有 runtime 上报到配置的 OTLP Receiver。
+请求和业务埋点 生成 Span，由现有 runtime 上报到配置的 OTLP Receiver。
 
 本仓库不提供 Trace 查询 API。需要查看 Trace 时，应使用外部可观测性后端的查询 API 或 UI，
 不能把响应头中的 Trace ID 或本地测试通过视为外部存储已持久化的证据。
@@ -230,7 +229,7 @@ Receiver 接收、存储写入和查询可见性的验收。
 
 ```mermaid
 flowchart LR
-    App[FastAPI / Celery] -->|OTLP/HTTP| Receiver[Collector OTLP Receiver]
+    App[FastAPI] -->|OTLP/HTTP| Receiver[Collector OTLP Receiver]
     Receiver --> Guard[限流 / 内存保护]
     Guard --> Batch[Batch Processor]
     Batch --> Queue[Exporter Queue]
@@ -240,7 +239,7 @@ flowchart LR
 ```
 
 Collector 应承担接收、批处理、重试、脱敏、路由和背压保护；存储后端承担持久化、索引、保留策略和查询。
-应用侧只配置 Collector endpoint，不持有存储数据库连接，也不在 Controller 中直接查询存储。
+应用侧只配置 Collector endpoint，不持有存储数据库连接，也不在 Router 中直接查询存储。
 
 仓库没有 ClickHouse exporter、表结构、查询 client 或部署配置，
 因此 ClickHouse 只能视为候选目标，不能视为已经确定或实现的持久化方案。正式选型时有两种边界：
@@ -310,10 +309,10 @@ OpenTelemetry 链路失败不应使正常业务请求失败。项目需要通过
 
 ### 4.2 接通当前应用
 
-将 `otel.exporter_otlp_traces_endpoint` 指向已验证的 Receiver，并分别验证 FastAPI 与 Celery Worker：
+将 `otel.exporter_otlp_traces_endpoint` 指向已验证的 Receiver，并验证 FastAPI：
 
 - 启动时 tracing runtime 初始化成功。
-- 使用受控请求和任务触发真实埋点，确认所生成的 Span 被 Receiver 接收。
+- 使用受控请求触发真实埋点，确认所生成的 Span 被 Receiver 接收。
 - 正常关闭时批处理数据完成 flush；强制终止场景的丢失边界已记录。
 - 使用同一 `trace_id` 能在后端还原父子关系、时间顺序、状态、属性和异常事件。
 
@@ -332,7 +331,7 @@ OpenTelemetry 链路失败不应使正常业务请求失败。项目需要通过
 ## 5. 验收标准
 
 - 应用侧 endpoint 指向明确、可访问且经过认证的 OTLP Receiver。
-- FastAPI 和 Celery 产生的 Trace 均能完成持久化；另行接入下游 HTTP / Celery message 传播后，同一工作流的跨进程 Span 能正确关联。
+- FastAPI 产生的 Trace 能完成持久化；另行接入下游 HTTP / Celery message 传播后，同一工作流的跨进程 Span 能正确关联。
 - 后端可按 `trace_id` 查询完整 Span 树，父子关系、时间、状态和关键属性正确。
 - Collector 或后端短暂不可用时，重试、队列、丢弃和恢复行为符合既定容量边界。
 - 应用进程关闭、Collector 重启和后端限流场景均有实际验证记录。

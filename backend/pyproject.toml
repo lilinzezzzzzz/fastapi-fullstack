@@ -1,0 +1,148 @@
+[project]
+name = "fastapi-fullstack"
+version = "0.1.0"
+description = "FastAPI Fullstack backend scaffold and reusable Python libraries"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+
+# 核心 API、认证、存储、迁移和日志追踪。
+dependencies = [
+    "fastapi>=0.162.0",
+    "uvicorn>=0.41.0",
+    "starlette>=0.52.1",
+    "pydantic>=2.12.5",
+    "annotated-types>=0.7.0",
+    "anyio>=4.12.1",
+    "h11>=0.16.0",
+    "idna>=3.11",
+    "SQLAlchemy[asyncio]>=2.0.47",
+    "asyncpg>=0.31.0",
+    "redis>=7.2.1",
+    "loguru>=0.7.3",
+    "PyJWT>=2.11.0",
+    "bcrypt>=5.0.0",
+    "orjson>=3.11.7",
+    "certifi>=2026.2.25",
+    "packaging>=26.0",
+    "tzdata>=2025.3",
+    "typing-extensions>=4.15.0",
+    "typing-inspection>=0.4.2",
+    "uvloop>=0.22.1; sys_platform != 'win32'",
+    "httptools>=0.7.1",
+    "pydantic-settings>=2.13.1",
+    "cryptography>=46.0.5",
+    "pyyaml>=6.0.3",
+    "aiosqlite>=0.22.1",
+    "opentelemetry-api>=1.44.0,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.44.0,<2",
+    "opentelemetry-sdk>=1.44.0,<2",
+    "alembic>=1.18,<2",
+]
+
+[project.optional-dependencies]
+llm = [
+    "openai>=3.66.0",
+    "httpx2>=2.18.1",
+    "jiter>=0.13.0",
+    "async-lru>=2.2.0",
+]
+
+vector = [
+    "pymilvus>=2.6.10",
+    "grpcio>=1.78.0",
+    "protobuf>=6.33.5",
+    "numpy>=2.4.2",
+    "pandas>=3.0.1",
+    "python-dotenv>=1.2.2",
+    "tqdm>=4.67.3",
+]
+
+ai = [
+    "fastapi-fullstack[llm,vector]",
+]
+
+celery = [
+    "celery>=5.6.2",
+    "APScheduler>=3.11.2",
+    "kombu>=5.6.2",
+    "billiard>=4.2.4",
+    "amqp>=5.3.1",
+    "vine>=5.1.0",
+    "celery-redbeat>=2.3.3",
+    "click>=8.3.1",
+    "python-dateutil>=2.9.0.post0",
+    "pytz>=2025.2",
+    "tzlocal>=5.3.1",
+]
+
+identity = [
+    "httpx2>=2.18.1",
+]
+
+aliyun = [
+    "oss2>=2.19.1",
+]
+
+s3 = [
+    "boto3>=1.42.59",
+]
+
+storage = [
+    "fastapi-fullstack[aliyun,s3]",
+]
+
+chars = [
+    "pypinyin>=0.55.0",
+    "wordfreq>=3.1.1",
+]
+
+grpc = [
+    "grpcio>=1.78.0",
+    "grpcio-tools>=1.78.0",
+]
+
+[dependency-groups]
+dev = [
+    "pip>=25.3",
+    "setuptools>=79.0.1",
+    "wheel>=0.45.1",
+    "pytest",
+    "pytest-asyncio",
+    "black",
+    "mypy",
+    "types-redis",
+    "types-pytz",
+    "pandas-stubs>=2.3.3.251201",
+    "twisted>=25.5.0",
+    "pytest-tornasync>=0.6.0.post2",
+    "pytest-trio>=0.8.0",
+    "pytest-twisted>=1.14.3",
+    "ruff>=0.15.15",
+    "asyncpg-stubs>=0.31.3",
+    "httpx2>=2.18.1",
+    "celery-types>=0.24.0",
+    "boto3-stubs>=1.42.59",
+    "trio>=0.33.0",
+    "httpx>=0.28.1",
+]
+
+[tool.uv]
+package = false
+default-groups = []
+
+[[tool.uv.index]]
+name = "aliyun"
+url = "https://mirrors.aliyun.com/pypi/simple"
+default = true
+python-downloads = false
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: 集成测试，需要外部服务或完整基础设施",
+]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.fastapi]
+entrypoint = "entrypoints.api:app"

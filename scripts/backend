@@ -1,0 +1,5 @@
+#!/bin/sh
+# 仓库根与后端目录共用同一个 uv 项目和工作目录。
+set -eu
+cd "$(dirname "$0")/../backend"
+exec uv "$@"

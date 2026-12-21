@@ -1,5 +1,7 @@
 # Lightweight Agentic RAG 技术方案
 
+> 历史资料。下文业务路径、命令与结果对应拆分前的本地 4A 快照，当前仓库不再提供该应用。参见[拆分记录](../../plans/completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)。
+
 ## 概述
 
 Lightweight Agentic RAG 是一种介于 Advanced RAG 和 Heavy Agentic RAG 之间的工程形态。它以稳定的 Advanced RAG 为主干，用受控的 ReAct 循环处理“需要补查、需要轻量多步推理、需要动态选择检索工具”的问题。
@@ -554,25 +556,22 @@ error_code
 结合当前项目结构，建议后续实现时采用以下边界：
 
 ```text
-internal/controllers/api/rag.py
+examples/apps/ai_assistant/routers/api/rag.py
 -> 只处理 HTTP schema、认证后的 request context 和 response mapping
 
-internal/services/rag.py
+examples/apps/ai_assistant/services/rag.py
 -> RAG use case 编排、ReAct loop、预算、权限、trace
 
-internal/services/dto/rag.py
--> Service 返回给 Controller 的 DTO
+examples/apps/ai_assistant/schemas/rag.py
+-> 请求与响应 Schema、内部检索结果和独立的工具证据投影
 
-internal/schemas/rag.py
--> API request / response schema
-
-internal/dao/rag.py
+examples/apps/ai_assistant/dao/rag.py
 -> 知识库、文档、chunk、trace、评估记录查询
 
-internal/cache/rag.py
+examples/apps/ai_assistant/cache/rag.py
 -> query cache、检索结果缓存、短期 run state
 
-internal/tasks/rag.py
+examples/apps/ai_assistant/tasks/rag.py
 -> 文档解析、embedding、索引重建、评估任务
 
 pkg/vectors
@@ -602,7 +601,7 @@ RagTraceService
 
 注意：
 
-- Controller 不直接访问向量库。
+- Router 不直接访问向量库。
 - LLM 工具不直接访问数据库。
 - 权限解析在检索前完成。
 - 引用校验由服务端完成，不只依赖模型自觉。

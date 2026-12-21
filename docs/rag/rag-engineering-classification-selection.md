@@ -575,15 +575,15 @@ Hybrid Search
 
 | 层 | 建议职责 |
 | --- | --- |
-| `internal/controllers` | 提供 RAG API，不直接拼 prompt 或访问向量库 |
-| `internal/services` | 编排 RAG use case、权限、检索、生成和 trace |
-| `internal/dao` | 管理知识库、文档、chunk、任务、评估记录等持久化 |
-| `internal/cache` | query cache、embedding cache、短期状态、幂等键 |
-| `internal/tasks` | 文档解析、chunk、embedding、索引重建、评估任务 |
+| `app/routers` | 提供 RAG API，不直接拼 prompt 或访问向量库 |
+| `app/services` | 编排 RAG use case、权限、检索、生成和 trace |
+| `app/dao` | 管理知识库、文档、chunk、任务、评估记录等持久化 |
+| `app/cache` | query cache、embedding cache、短期状态、幂等键 |
+| `app/tasks` | 文档解析、chunk、embedding、索引重建、评估任务 |
 | `pkg/vectors` | 向量后端抽象、repository、检索接口 |
 | `pkg/logger` | RAG trace、span、错误上下文 |
 
-建议不要把 RAG 逻辑直接写进 controller，也不要让模型层直接访问数据库或 Redis。RAG 的业务编排应进入 service 层，检索后端通过 repository / provider 注入。
+建议不要把 RAG 逻辑直接写进 HTTP Router，也不要让模型层直接访问数据库或 Redis。RAG 的业务编排应进入 service 层，检索后端通过 repository / provider 注入。
 
 ## 7. 参考资料
 

@@ -1,24 +1,52 @@
 # 数据库迁移指南
 
-PostgreSQL 的建库和升级由 [Alembic revision](../../migrations/versions/) 管理。
-[ORM 模型](../../internal/models/) 描述当前期望结构，revision 固化每一步结构变化，
+PostgreSQL 的建库和升级由 [Alembic revision](../../backend/migrations/versions/) 管理。
+[ORM 模型](../../backend/app/models/) 描述当前期望结构，revision 固化每一步结构变化，
 仓库不维护完整建库 SQL 快照；需要 SQL 时从迁移历史按需生成。
 
-当前 initial revision 为 `20261104_0001`，创建现有 11 张业务表、约束、索引和注释。
+核心初始历史从 `core_0001` 开始，仅创建用户表。HTTP 示例使用独立应用根和数据库。
+详见[应用根和配置说明](../../backend/README.md#2-准备配置)。以下命令仅用于已核对的本地隔离资源，
+部署环境须按[统一预检说明](../../README.md#docker-compose)执行迁移。
 本次接入只覆盖全新数据库，不提供已有数据库的差异核对、版本登记或数据迁移流程。
 仓库按脚手架维护，不增加历史实现兼容层。
 项目仅支持 PostgreSQL 与 SQLite；SQLite 限于测试和轻量本地存储。
 本目录 Alembic 迁移、部署及强并发能力仍只支持 PostgreSQL，在线迁移遇到 SQLite 会明确失败。
 
+## 初始版本
+
+核心历史从 core_0001 开始，后续变更在唯一 head 后追加 revision。
+不要叠加不同应用的历史。共享用户模型变化时，在所有拥有 `user` 表的独立库中核对迁移及 ORM。
+在线迁移拒绝其他历史的版本、多个当前版本和未登记但已有业务表、外部表、视图或序列的默认 schema。
+版本检查不识别同一历史下的环境错配，部署仍需核对独立发布清单。回退至 base 会删除应用表和数据，仅在可丢弃的验收库演练。
+
+| 应用 | Alembic 配置（相对 backend） | 初始 revision |
+| --- | --- | --- |
+| 核心 | `alembic.ini` | `core_0001` |
+| HTTP 演示 | `examples/api/alembic.ini` | `core_0001`，独立库复用同一历史 |
+
+## 账号唯一性升级
+
+核心在 0002 增加账号唯一索引，HTTP 示例在独立数据库复用核心历史。
+已处于本应用 `0001` 的数据库需要先核对目标和备份，在维护窗口停止写入，使用对应的 Alembic 配置升级至 head，
+核对 `current` 和 `check` 后再启动匹配版本的 API。未登记的业务库不适用该流程。
+
+- `uq_user_active_local_username` 仅约束未软删除且有密码哈希的用户名。
+- `uq_user_active_phone` 仅约束未软删除且手机号非空的用户。
+
+迁移对用户表加 SHARE 锁，普通读可继续，写入会等待事务结束。扫描和建索引耗时随数据量变化，
+上线前应在等规模副本测量锁等待和维护窗口。发现重复用户名或手机号会回滚本次升级并报告冲突类别，
+不打印具体值，不自动修改数据。由业务方核对账号归属并处理后再重试。
+需要回退时停写并退至对应的 `0001`，该步仅移除两个索引。回退后重新开放写入可能再次出现重复数据。
+
 ## 配置与新库初始化
 
-所有命令在仓库根目录运行。先执行 `uv sync --group dev`；运行镜像只安装运行时依赖时也包含 Alembic。
+所有命令在后端工程根目录运行。先执行 `uv sync --locked --all-extras --group dev`；运行镜像只安装运行时依赖时也包含 Alembic。
 
 先在 PostgreSQL 创建一个**空数据库**，使用现有配置入口指定目标：
 
-- 根目录 `.env` 的 `APP_ENV` 选择 `configs/app.{APP_ENV}.toml`。
-- TOML 的 `[db]` 声明主库地址、端口、用户名和库名，密码来自根目录 `.secrets` 的 `DB_PASSWORD`。
-- 在线命令通过 `internal.config.get_settings()` 使用完整应用配置校验，因此其他必填配置也必须齐全。
+- 由入口和指定的 Alembic 配置文件定位应用根，固定读取 `configs/app.toml` 和 `.secrets`。
+- TOML 的 `[db]` 声明主库地址、端口、用户名和库名，密码来自所属应用根目录 `.secrets` 的 `DB_PASSWORD`。
+- 在线命令通过 `app.config.load_config()` 使用完整应用配置校验，因此其他必填配置也必须齐全。
   迁移不连接 Redis、Milvus、模型服务或只读副本。
 - `alembic.ini` 不保存连接串；不新增 `DATABASE_URL` 或其他数据库配置环境变量。
 
@@ -38,17 +66,21 @@ uv run alembic check
 `current` 显示当前 revision，`check` 成功时报告没有新的 upgrade operations。
 迁移用户需要目标 schema 的建表、索引、约束和注释等 DDL 权限。
 
-迁移由一个独立步骤串行执行，完成后再启动依赖该结构的 API、Worker 和 Beat。
+迁移由一个独立步骤串行执行，完成后再启动依赖该结构的 API。
 应用启动不自动迁移，也不负责并发迁移协调。这里不增加部署编排或执行远端数据库变更。
 
-API 启动和 Celery 任务级数据库资源初始化后，会只读核对 PostgreSQL 主库的 Alembic revision
-是否与仓库唯一 head 一致；未登记、落后或超前都会拒绝继续启动或执行任务，并清理已创建的资源。
+API 启动时只读核对 PostgreSQL 主库的 Alembic revision
+是否与所属应用唯一 head 一致；未登记、落后或超前都会拒绝继续启动，并清理已创建的资源。
+API 在每次 lifespan 启动时在线程中解析本应用的预期 head，启动后应保持部署文件不可变。
+`/health/ready` 每次重新核对 PostgreSQL 主库当前版本并探测 Redis，应用层不再重复扫描迁移脚本或另取连接执行 `SELECT 1`。
+连接池自身的 `pool_pre_ping` 探活仍保留。
+主库版本漂移时返回 503，恢复匹配后可重新就绪。SQLite 仍用 `SELECT 1` 检查连接。
 检查不修改结构或版本表，不检查只读副本，也不代替 `alembic check` 的结构比较。
 当前要求先迁移再启动匹配版本的进程；不提供跨 revision 的滚动兼容窗口。
 
 运行前需确保 PostgreSQL 主库可达、运行账号具有版本表 `alembic_version` 的 SELECT 权限，
 部署镜像或其他产物包含完整且可读取的 `migrations/` 目录（包括 revision 文件）。
-连接失败、权限不足及迁移历史缺失/不可读也会阻止启动或任务执行，保留原始异常用于区分原因；
+连接失败、权限不足及迁移历史缺失/不可读也会阻止启动，保留原始异常用于区分原因；
 只有实际读到的 revision 与代码 head 不一致时，才抛出提示执行升级的版本错误。
 排查时先核对目标和对应前置条件，不将所有检查失败都当作需要迁移。
 
@@ -71,7 +103,7 @@ allow_create = true
 explicit_transactions = false
 ```
 
-`database` 可用 `:memory:`、绝对路径或相对路径；相对路径统一基于仓库根目录解析。
+`database` 可用 `:memory:`、绝对路径或相对路径；相对路径统一基于后端工程根目录解析。
 SQLite 文件名中的 `?`、`#`、百分号、空格和中文保持字面值，不会被当作连接查询参数。
 文件名仍须符合宿主操作系统规则，例如 Windows 不允许 `?`。
 
@@ -90,20 +122,12 @@ SELECT、DDL 和 SAVEPOINT 不会自动开启外层事务。设为 `true` 后，
 通过 SQLite URI 的 `mode=rw` 拒绝启动或重连时误建空库。此开关不影响内存库，也不负责建表。
 这些配置项在 PostgreSQL 下不生效；公共 engine factory 对应参数为 `sqlite_busy_timeout_ms`、
 `sqlite_allow_create` 和 `sqlite_explicit_transactions`。
-配置仍由 `.env` 选择 TOML 和根 `.secrets` 加载，不新增连接串环境变量；SQLite 的 `DB_PASSWORD=` 可留空，
+配置来自所属应用的 `configs/app.toml` 和 `.secrets`。SQLite 的 `DB_PASSWORD=` 可留空，
 密钥模板中的键仍需保留；SQLite 不使用网络数据库凭据，
 其他应用功能的配置与凭据要求不变。
 
-SQLite 必须关闭现有 `[celery]` 分组中的这两个 PostgreSQL 专用开关，保留该分组的其余必填参数：
-
-```toml
-[celery]
-idempotency_enabled = false
-reconciler_beat_enabled = false
-```
-
-配置校验会拒绝 SQLite 下启用这些能力。SQLite 适合隔离测试中的 ORM/DAO 和本地轻量数据读写；
-测试或独立本地脚本可通过 ORM metadata 初始化自己新建的数据库。API/Worker 启动不会自动建表，
+SQLite 适合隔离测试中的 ORM/DAO 和本地轻量数据读写。
+测试或独立本地脚本可通过 ORM metadata 初始化自己新建的数据库。API 启动不会自动建表，
 不要对 SQLite 运行本仓库的 PostgreSQL initial revision，也不能把 SQLite 测试作为行锁、
 `SKIP LOCKED`、多实例并发或持久化部署的验收。
 
@@ -120,7 +144,9 @@ SQLite 文件不作为业务数据快照提交到仓库。
 ## 开发结构变更
 
 1. 在专用开发数据库上先执行 `uv run alembic upgrade head`，使数据库处于当前 revision。
-2. 修改 `internal/models/`；新增模型在 `internal/models/__init__.py` 注册，保证 metadata 包含全部业务表。
+2. 核心共享表在 [core_tables()](../../backend/app/models/__init__.py) 登记。
+   `core_metadata()` 每次返回独立副本，HTTP 示例共用核心表定义。
+   [作用域操作锁](lock_selection_guide.md#数据库悲观锁)需要使用方单独安装。
 3. 生成候选迁移：
 
    ```bash
@@ -134,7 +160,7 @@ SQLite 文件不作为业务数据快照提交到仓库。
 
    ```bash
    uv run alembic heads
-   uv run pytest tests/orm/test_postgresql_ddl.py tests/dao/test_celery_task_dao.py -q
+   uv run --locked --all-extras --group dev python -m pytest tests/orm/test_postgresql_ddl.py -q
    ```
 
 revision 只使用当时固化的 SQLAlchemy 类型与操作，不导入当前模型或调用 `Base.metadata.create_all()`。
@@ -180,7 +206,7 @@ migrations/
 uv run alembic revision --autogenerate -m "describe schema change"
 ```
 
-这一步需要 PostgreSQL 连接，仍通过 `.env`、`configs/app.{APP_ENV}.toml` 和 `.secrets` 加载配置。
+这一步需要 PostgreSQL 连接，仍通过 `configs/app.toml` 和 `.secrets` 加载配置。
 审查生成内容后再执行迁移；不在 `alembic.ini` 中添加连接串，也不新增 `DATABASE_URL` 等环境变量入口。
 
 离线导出则不读取应用配置或凭据，不连接数据库。下面的命令可直接用于当前仓库，将 base 到 head 的
@@ -191,10 +217,10 @@ mkdir -p migrations/exports/ddl
 uv run alembic upgrade base:head --sql > migrations/exports/ddl/base-to-head.sql
 ```
 
-`head` 会随新增 revision 改变。当前 head 是 `20261104_0001`，固定版本的等价示例为：
+`head` 会随新增 revision 改变。当前 head 是 `core_0002`，固定版本的等价示例为：
 
 ```bash
-uv run alembic upgrade base:20261104_0001 --sql > migrations/exports/ddl/base-to-20261104_0001.sql
+uv run alembic upgrade base:core_0002 --sql > migrations/exports/ddl/base-to-core_0002.sql
 ```
 
 从 base 生成的完整 SQL 仅适用于空数据库，不能对已有库重复执行。若只审阅某段增量，明确指定起止版本；
@@ -250,7 +276,7 @@ uv run alembic upgrade PARENT_REV:DATA_REV --sql > migrations/exports/dml/PARENT
 ```
 
 该范围只选择父版本之后到数据版本的变更；如果只有一条数据 revision，输出主要是它的 DML 与版本登记。
-当前仓库只有 initial schema revision，尚无业务数据 migration；需要先编写并验证数据 revision，
+当前仓库只有结构迁移，尚无业务数据 migration；需要先编写并验证数据 revision，
 才能导出相应的业务 DML。
 
 ### 适用边界与执行方式
@@ -274,7 +300,7 @@ uv run alembic upgrade PARENT_REV:DATA_REV --sql > migrations/exports/dml/PARENT
 
 ## 回退边界
 
-initial revision 的 `downgrade()` 删除全部 11 张业务表及其数据，仅在可丢弃的隔离测试数据库中演练：
+initial revision 的 `downgrade()` 删除所属应用的全部业务表及其数据，仅在可丢弃的隔离测试数据库中演练：
 
 ```bash
 uv run alembic downgrade base
@@ -290,14 +316,14 @@ uv run alembic check
 不依赖数据库的检查包括单一 base / head、模型注册完整性、离线运行、事务边界和版本登记：
 
 ```bash
-uv run pytest tests/orm/test_postgresql_ddl.py -q
+uv run --locked --all-extras --group dev python -m pytest tests/orm/test_postgresql_ddl.py -q
 ```
 
 集成测试需要运行中的 Docker daemon 和本地 `postgres:17` 镜像。先准备镜像，再显式运行：
 
 ```bash
 docker pull postgres:17
-uv run pytest tests/orm/test_migrations_integration.py --run-postgresql-migrations -q
+uv run --locked --all-extras --group dev python -m pytest tests/orm/test_migrations_integration.py --run-postgresql-migrations -q
 ```
 
 测试创建只绑定本机随机端口的一次性容器，在 pytest 临时目录写入专用 TOML 和测试凭据，
@@ -332,14 +358,14 @@ PostgreSQL 版本上验证历史数据、锁和部署顺序。
 | --- | --- |
 | 测试日期 | 2026-11-12（Asia/Shanghai） |
 | 测试提交 | `706adad73b7a54da1650ca01a924608b1df99351` |
-| 测试文件 | [`tests/orm/test_migrations_integration.py`](../../tests/orm/test_migrations_integration.py) |
+| 测试文件 | [`tests/orm/test_migrations_integration.py`](../../backend/tests/orm/test_migrations_integration.py) |
 | 环境 | 本地 macOS，Docker Engine `29.9.3`，本地 `postgres:17` 镜像 |
 | PostgreSQL 镜像版本 | `PG_VERSION=17.11-1.pgdg13+2`（镜像元数据） |
 | 结果 | **9 passed，0 failed，0 skipped** |
 | 耗时 | **48.62 秒** |
 
 使用的本地镜像 ID 为 `sha256:3b0cda93be7c8dba2ed484d19393d93845dc3dafb88973e248ba8e6d99d784e1`。
-以下为仓库根目录的复现命令；本次执行额外指定了独立的 pytest 临时目录：
+以下命令在该历史提交的仓库根目录执行，当时额外指定了独立的 pytest 临时目录。当前版本在 `backend/` 下运行。
 
 ```bash
 uv run --no-sync --group dev pytest \

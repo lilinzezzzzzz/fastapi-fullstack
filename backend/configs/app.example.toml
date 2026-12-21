@@ -1,0 +1,65 @@
+# 复制为 configs/app.toml。凭据只放在应用根的 .secrets。
+debug = false
+
+[app]
+name = "fastapi-fullstack-backend"
+environment = "local"
+title = "FastAPI Fullstack"
+version = "0.1.0"
+docs_enabled = true
+redoc_enabled = true
+openapi_enabled = true
+docs_path = "/docs"
+redoc_path = "/redoc"
+openapi_path = "/openapi.json"
+
+[log]
+format = "json"
+write_to_file = false
+write_to_console = true
+
+[cors]
+origins = []
+
+[otel]
+tracing_enabled = false
+operation_spans_enabled = true
+metrics_enabled = false
+logs_enabled = false
+auto_configure = false
+service_name = "fastapi-fullstack-backend"
+exporter_otlp_timeout_seconds = 10
+
+[auth.jwt]
+algorithm = "HS256"
+
+[auth.access_token]
+expire_seconds = 1800
+
+[db]
+type = "postgresql"
+host = "127.0.0.1"
+port = 5432
+username = "postgres"
+database = "fastapi_fullstack"
+echo = false
+
+[db.sqlite]
+busy_timeout_ms = 5000
+allow_create = true
+explicit_transactions = false
+
+[redis]
+host = "127.0.0.1"
+connect_timeout_seconds = 2
+socket_timeout_seconds = 3
+db = 0
+port = 6379
+
+[endpoint_guard]
+enabled = true
+source = "settings"
+rules = []
+redis_key = "endpoint_guard:rules"
+cache_ttl_seconds = 10
+fail_open = true

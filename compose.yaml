@@ -1,59 +1,38 @@
-# Linux systemd 主机上的 Docker Compose 部署编排：
-# - 先把 .env.compose.example 复制为仓库根目录的 .env，再在其中调整部署参数。
-# - APP_ENV 只在根目录 .env 维护；Compose 将它注入容器并据此挂载对应的应用配置文件。
-# - 应用凭据不放在根目录 .env，仍由下方的 .secrets 只读挂载提供。
-# - 宿主机须先启用持久化 journald；服务标签跨发布保持不变。
 services:
-  # FastAPI 应用容器。Uvicorn 使用项目 Dockerfile 中声明的非 root `app` 用户运行。
   api:
-    # `:?` 语法会在必填变量缺失时让 Compose 在变量展开阶段直接失败。
-    # 从源码部署时，`docker compose build` 也会使用此镜像名称和标签。
-    image: ${AGENT_BACKEND_IMAGE:?set AGENT_BACKEND_IMAGE in .env}
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE in .env}
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    # 复用 API 启动脚本，Uvicorn worker 数量由部署参数显式传入。
-    command:
-      - /app/entrypoints/run_api.sh
-      - --workers
-      - ${API_WORKERS:?set API_WORKERS in .env}
-    # 异常退出或 Docker daemon/主机重启后自动恢复，但尊重运维人员的显式停止操作。
-    restart: unless-stopped
-    # 使用轻量 init 转发终止信号，并回收多 Worker Uvicorn 创建的子进程。
-    init: true
-    # API_PORT 是宿主机端口；Uvicorn 在容器内始终监听 8000。
+    command: ["/app/entrypoints/run_api.sh"]
     ports:
-      - ${API_PORT:-8000}:8000
-    environment:
-      # Compose 只注入环境选择器；应用配置统一由 configs/app.${APP_ENV}.toml 管理。
-      APP_ENV: ${APP_ENV:?set APP_ENV in .env}
+      - host_ip: "${API_HOST:-127.0.0.1}"
+        published: "${API_PORT:-8000}"
+        target: 8000
+        protocol: tcp
+    init: true
+    stop_grace_period: 45s
+    restart: unless-stopped
     volumes:
-      # 根据唯一的 APP_ENV 同时确定宿主机源文件和容器内目标文件，
-      # 不再维护第二个环境变量。
       - type: bind
-        source: ./configs/app.${APP_ENV:?set APP_ENV in .env}.toml
-        target: /app/configs/app.${APP_ENV:?set APP_ENV in .env}.toml
+        source: "${BACKEND_CONFIG_DIR:?set BACKEND_CONFIG_DIR}/configs/app.toml"
+        target: /app/configs/app.toml
         read_only: true
         bind:
           create_host_path: false
-      # 应用凭据；该文件不得包含 APP_ENV，也不得提交到 Git。
-      # 宿主机权限须允许镜像内 app 用户的数字 UID/GID 读取。
       - type: bind
-        source: ${APP_SECRETS_FILE:-./.secrets}
+        source: "${BACKEND_CONFIG_DIR:?set BACKEND_CONFIG_DIR}/.secrets"
         target: /app/.secrets
         read_only: true
         bind:
           create_host_path: false
-    # 禁止通过 setuid 或文件 capability 在容器内获得额外权限。
     security_opt:
       - no-new-privileges:true
-    # Compose 级资源上限；应与 API_WORKERS 及数据库等下游连接上限一起调整。
     cpus: ${API_CPUS:-2.0}
     mem_limit: ${API_MEMORY_LIMIT:-1g}
-    # Docker 汇聚应用与 Uvicorn stdout/stderr；宿主机 journald 负责持久化和保留。
-    # 标签不能包含容器 ID、镜像版本或发布时间；同一项目名跨发布保持不变。
     logging:
-      driver: journald
+      driver: local
       options:
-        tag: "${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME in .env}-${APP_ENV:?set APP_ENV in .env}-api"
-        mode: blocking
+        max-size: "20m"
+        max-file: "5"
+        compress: "true"

@@ -4,7 +4,7 @@
 
 ## 1. 项目结构与基本约定
 
-项目根目录包含以下文件：
+后端工程根目录包含以下文件：
 
 ```
 pyproject.toml   # 项目依赖声明（手动或 uv 自动维护）
@@ -356,5 +356,5 @@ uv pip freeze > requirements.txt
 uv pip install pip setuptools wheel
 
 # PyCharm 运行时环境变量
-PYTHONUNBUFFERED=1;PYTHONIOENCODING=utf-8;APP_ENV=local
+PYTHONUNBUFFERED=1;PYTHONIOENCODING=utf-8
 ```

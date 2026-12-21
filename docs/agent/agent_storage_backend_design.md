@@ -1,8 +1,14 @@
 # Agent 存储后端技术方案
 
-## 1. 背景
+> 历史资料。下文业务路径、命令与结果对应拆分前的本地 4A 快照，当前仓库不再提供该应用。参见[拆分记录](../../plans/completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)。
 
-当前自研 Agent 入口包括：
+本文保留存储方案的设计背景和扩展设想。当前实现见[运行生命周期](managed_run_lifecycle.md)和
+数据库存储（旧路径 `../../backend/examples/apps/ai_assistant/services/agents/storage.py`）。普通 JSON 会话直接使用
+数据库存储，普通 SSE 与可恢复的受管理运行分别处理。下文的历史读取 API、对象存储及清理任务属于设计设想。
+
+## 1. 引入会话存储前的背景
+
+最初的自研 Agent 入口包括：
 
 - `/v1/agent/chat`
 - `/v1/agent/chat/stream`
@@ -11,13 +17,13 @@
 - `/v1/agent/payment/support`
 - `/v1/agent/payment/support/stream`
 
-这些接口目前以单次请求为边界执行 ReAct：
+这些接口最初以单次请求为边界执行 ReAct：
 
 ```text
 question + max_steps
 -> AgentRouterService / OrderAgentService / PaymentAgentService
 -> ReActAgent.run() / run_events()
--> AgentRunDTO
+-> AgentOutcome
 ```
 
 `ReActAgent` 只在本次运行内维护 `AgentRunState`。`LLMReactActionMaker`
@@ -30,7 +36,7 @@ question + max_steps
 - 保存的是脱敏后的输入、步骤、LLM 调用和元数据。
 - 不适合承担用户可见历史、会话恢复、上下文装配或可靠 run 状态。
 
-因此需要新增一套面向当前自研 Agent 的存储后端。
+后续接入的普通 JSON 会话由业务 Service 读取历史窗口，传给 Builder 的 `session_context`。
 
 ## 2. 设计结论
 
@@ -43,11 +49,11 @@ PostgreSQL / 当前主数据库
 
 Redis
   -> 短期 pending action、confirmation lock、idempotency result
-  -> session active lock / run lock
+  -> 可选的会话锁设计，受管理执行权以 PostgreSQL 为准
   -> 可选缓存最近上下文
 
 Object Storage / OSS，大字段存储后续按需引入
-  -> 首版只预留 agent_tool_artifact 表结构，不强制接入对象存储
+  -> agent_tool_artifact 为待评估的表结构，未进入默认迁移
   -> 真正需要大对象存储时，再接入项目已有 OSS provider、MinIO、S3 或阿里云 OSS
 
 agent_audit
@@ -58,9 +64,7 @@ agent_audit
 作为 Agent 请求和响应都显式承载的业务 contract；请求侧只有首次普通对话允许为空，
 表示创建新会话。
 
-首版直接落地数据库 backend，不引入临时内存存储。`AgentStorageBackend`
-协议用于隔离 Service 与 DAO/表结构，保证 API、Service 和 Agent 上下文链路稳定；
-后续如替换底层存储，不应再改 Controller contract。
+当前只提供数据库存储。业务 Service 通过存储对象管理会话，不直接依赖表结构。
 
 ## 3. 目标与非目标
 
@@ -70,7 +74,7 @@ agent_audit
 - 保存每次 Agent run 的状态、步骤、工具参数和工具结果引用。
 - 支持 JSON 和 SSE 两类接口共享同一套存储语义。
 - 支持按 session 装配最近上下文，但不把全量历史塞进 prompt。
-- 保持 Controller 薄层，存储编排放在 Service，数据库访问放在 DAO。
+- 保持 Router 薄层，存储编排放在 Service，数据库访问放在 DAO。
 - 保留 Redis confirmation / idempotency 现有语义，不把短期确认状态迁移到 DB。
 - 首版直接使用数据库 backend 验证接口和 Service 链路。
 - 为后续 rolling summary、long-term memory、tool artifact 和向量检索预留结构。
@@ -79,7 +83,7 @@ agent_audit
 
 - 不把 `pkg.agents.ReActAgent` 改造成依赖数据库的 runner。
 - 不把 `agent_audit` 升级成会话存储。
-- 不在 Controller 中直接读写数据库、Redis 或拼装上下文。
+- 不在 Router 中直接读写数据库、Redis 或拼装上下文。
 - 不在首版实现长期记忆抽取、embedding、上下文预算 packer 的完整能力。
 
 ## 4. API Contract
@@ -147,109 +151,45 @@ DELETE /v1/agent/sessions/{session_id}
 ## 5. 分层架构
 
 ```text
-internal/controllers/api/agent.py
+examples/apps/ai_assistant/routers/api/agent.py
   -> 只负责 schema、Depends、get_user_id() 和 response 组装
 
-internal/services/agents/router.py
-internal/services/agents/order.py
-internal/services/agents/payment.py
+examples/apps/ai_assistant/services/agents/router.py
+examples/apps/ai_assistant/services/agents/order.py
+examples/apps/ai_assistant/services/agents/payment.py
   -> Agent 业务入口
-  -> 调用 AgentConversationService 管理 session/run/message/step
+  -> 调用 DatabaseAgentStorageBackend 管理 session/run/message/step
   -> 调用业务 Agent builder 和 ReActAgent
 
-internal/services/agents/conversation.py
-internal/services/agents/storage.py
-  -> 新增：会话存储用例
-  -> start_run / complete_run / fail_run / load_context / list_messages
+examples/apps/ai_assistant/services/agents/storage.py
+  -> start_run / complete_run / fail_run / load_context
   -> 处理事务、锁、归属校验、错误转换
 
-internal/dao/agent_session.py
-internal/dao/agent_message.py
-internal/dao/agent_run.py
-internal/dao/agent_run_step.py
+examples/apps/ai_assistant/dao/agent_conversation.py
   -> 新增：ORM 数据访问
 
-internal/models/agent_session.py
-internal/models/agent_message.py
-internal/models/agent_run.py
-internal/models/agent_run_step.py
+examples/apps/ai_assistant/models/agent_conversation.py
   -> 新增：SQLAlchemy ORM 映射
 
-internal/cache/agent_session.py
+app/cache/agent_session.py
   -> 可选新增：active session/run lock
 ```
 
-`pkg/agents` 继续保持通用 runner，不 import `internal`，也不直接访问数据库或 Redis。
+`pkg/agents` 继续保持通用 runner，不依赖 `app` 或 `examples`，也不直接访问数据库或 Redis。
 
 ## 6. 存储接口
 
-业务 Service 不应散落调用多个 DAO。建议先定义一个窄接口：
+普通会话直接注入 `DatabaseAgentStorageBackend`，由 `new_database_agent_storage_backend()` 组装各 DAO。
+存储方法显式声明用户 UUID、会话和运行标识，不通过通用关键字参数转发。
 
-```python
-class AgentStorageBackend(Protocol):
-    async def start_run(
-        self,
-        *,
-        user_id: int,
-        session_id: str | None,
-        entrypoint: str,
-        agent_name: str,
-        question: str,
-        max_steps: int,
-        trace_id: str | None,
-    ) -> AgentRunStartDTO: ...
-
-    async def load_context(
-        self,
-        *,
-        user_id: int,
-        session_id: str,
-        max_recent_messages: int,
-        max_recent_chars: int,
-    ) -> AgentConversationContextDTO: ...
-
-    async def complete_run(
-        self,
-        *,
-        user_id: int,
-        session_id: str,
-        run_id: str,
-        route: str | None,
-        result: AgentRunDTO,
-    ) -> None: ...
-
-    async def fail_run(
-        self,
-        *,
-        user_id: int,
-        session_id: str,
-        run_id: str,
-        error_code: str,
-        error_message: str,
-    ) -> None: ...
-```
-
-存储实现类放在 `internal/services/agents/storage.py`，内部组合 DAO；
-`internal/services/agents/conversation.py` 仅保留会话用例入口。
-
-好处：
-
-- Order / Payment / Router Service 不需要知道表结构。
-- 后续可把底层从当前主数据库替换为其他 backend。
-- 测试可以用 fake backend 覆盖 Agent Service 行为。
-- 事务和批量写策略集中管理。
+| 方法 | 写入或读取边界 |
+| --- | --- |
+| `start_run` | 校验会话归属或创建会话，写入用户消息与运行记录 |
+| `load_context` | 按用户读取最近消息和工作状态，可排除当前运行 |
+| `complete_run` | 提交步骤、助手消息和终态 |
+| `fail_run` | 记录失败状态和错误摘要 |
 
 ### 6.1 Database backend
-
-首版直接实现 `DatabaseAgentStorageBackend`：
-
-```text
-internal/services/agents/conversation.py
-internal/services/agents/storage.py
-  -> AgentConversationService
-  -> DatabaseAgentStorageBackend
-  -> AgentSessionDao / AgentMessageDao / AgentRunDao / AgentRunStepDao
-```
 
 database backend 规则：
 
@@ -258,17 +198,12 @@ database backend 规则：
 - 校验 `user_id + session_id` 归属，保持权限语义和真实 backend 一致。
 - `start_run()` 负责创建或校验 session、写入 user message、创建 running run。
 - `complete_run()` 负责写 assistant message、批量写 run steps、更新 run/session 状态。
-- `fail_run()` 负责把 run 标记为 failed/cancelled，并记录稳定错误码和脱敏错误信息。
+- `fail_run()` 负责把 run 标记为 failed，并记录稳定错误码和脱敏错误信息。
 - 最近消息读取必须分页并稳定排序，不能无边界加载全量历史。
-- 写入路径通过 DAO 完成，Controller 不直接访问数据库。
+- 写入路径通过 DAO 完成，Router 不直接访问数据库。
 - 不在数据库事务中执行 LLM 调用、RAG 检索或外部网络请求。
 
-本地和测试环境也默认使用 database backend。单元测试如需隔离数据库，可以在测试内
-注入轻量 fake 实现覆盖 `AgentStorageBackend` 协议，但 fake 只作为测试替身，不进入
-运行时配置、部署方案或产品链路。
-
-因此首版不需要新增存储后端切换配置；`new_agent_conversation_service()`
-固定组装 `DatabaseAgentStorageBackend` 和对应 DAO。
+测试按需注入使用隔离数据库的存储对象。只有出现第二种实际实现时才评估是否需要独立协议。
 
 ## 7. 数据模型
 
@@ -514,8 +449,8 @@ agent_tool_artifact
 ### 8.1 普通 JSON 请求
 
 ```text
-1. Controller 读取 user_id，传入 Service。
-2. Service 调用 AgentConversationService.start_run()。
+1. Router 读取 user_id，传入 Service。
+2. Service 调用 DatabaseAgentStorageBackend.start_run()。
    - session_id 为空则创建 session。
    - session_id 非空则校验 user_id 归属。
    - 写入 user message。
@@ -524,10 +459,10 @@ agent_tool_artifact
 4. Builder 创建 ReActAgent。
 5. ActionMaker 在模型消息中加入 session_context。
 6. Service 调用 agent.run(user_input=question, run_id=run_id)。
-7. Service 将 AgentRunResult 转成 AgentRunDTO。
+7. Service 将 AgentRunResult 转成 AgentOutcome。
 8. complete_run() 批量写 assistant message、run status、steps，并更新 session。
 9. record_agent_audit() 继续异步写审计。
-10. Controller 返回 BaseResponse。
+10. Router 返回 BaseResponse。
 ```
 
 失败路径：
@@ -536,9 +471,10 @@ agent_tool_artifact
 - 未知错误：`fail_run()` 标记失败，转换为 `errors.ServiceUnavailable`。
 - 存储失败：不能返回成功；应转换为 `errors.ServiceUnavailable`，避免用户以为会话已保存。
 
-### 8.2 SSE 请求
+### 8.2 普通 SSE 持久化设想（未实现）
 
-SSE 需要边发事件边执行，但仍要保证最终状态可靠。
+当前普通 SSE 不创建会话运行记录，也不加载历史。需要恢复时使用[受管理运行](managed_run_lifecycle.md)。
+以下是普通流式请求可能采用的流程，不代表已有行为。
 
 ```text
 1. stream_* Service 开始时创建 session 和 run(status=running)。
@@ -551,19 +487,19 @@ SSE 需要边发事件边执行，但仍要保证最终状态可靠。
 
 客户端断开：
 
-- 捕获取消或生成器退出时，尽量调用 `fail_run(status=cancelled)`。
+- 如需持久化取消，须先扩展状态写入接口。现有 `fail_run()` 只记录 failed。
 - 如果无法完成取消标记，下一次后台清理任务可将长时间 running 的 run 标记为 failed/cancelled。
 
-### 8.3 确认请求
+### 8.3 普通 JSON 确认请求
 
 confirmation 路径必须绕过 LLM：
 
 ```text
 confirmation_token + idempotency_key
--> AgentConfirmationResolver.resolve()
+-> resolve_agent_confirmation_context()
 -> Redis pending action / lock / idempotency result
 -> route 对应的专业 Service confirm 方法
--> AgentConversationService.complete_run()
+-> DatabaseAgentStorageBackend.complete_run()
 ```
 
 要求：
@@ -619,7 +555,7 @@ ActionMaker 输入形态建议：
 
 ## 10. Redis 使用边界
 
-继续保留现有 `internal/cache/agent_action.py`：
+继续保留现有 `examples/apps/ai_assistant/cache/agent_action.py`：
 
 - pending action
 - confirmation result
@@ -698,7 +634,7 @@ agent_session:recent_context:{session_id}
 ```text
 0. 新增 DDL 和 ORM model。
 1. 新增 DAO 和 DatabaseAgentStorageBackend。
-2. 调整 schema 和 controller docstring。
+2. 调整 schema 和 router docstring。
 3. 接入 JSON Agent Service。
 4. 接入 SSE Agent Service。
 5. 增加 session list/messages/delete API。
@@ -732,11 +668,11 @@ API 测试：
 - session messages 接口分页返回当前用户数据。
 - 无权访问其他用户 session 被拒绝。
 
-建议命令：
+从 `backend/` 运行以下命令。完整的隔离集成验证见助手验收说明（旧路径 `../../backend/examples/apps/ai_assistant/README.md#验证`）。
 
 ```bash
-uv run pytest tests/api/test_agent.py tests/services/test_agent_conversation.py -q
-uv run ruff check internal/controllers/api/agent.py internal/services/agents internal/schemas/agent/ tests/api/test_agent.py tests/services/test_agent_conversation.py
+uv run --locked --extra ai --group dev python -m pytest examples/apps/ai_assistant/tests/test_agent.py examples/apps/ai_assistant/tests/test_agent_conversation.py -q
+uv run --locked --extra ai --group dev ruff check examples/apps/ai_assistant/routers/api/agent.py examples/apps/ai_assistant/services/agents examples/apps/ai_assistant/schemas/agent/ examples/apps/ai_assistant/tests/test_agent.py examples/apps/ai_assistant/tests/test_agent_conversation.py
 ```
 
 ## 14. 分阶段落地
@@ -745,14 +681,14 @@ uv run ruff check internal/controllers/api/agent.py internal/services/agents int
 
 状态：已落地完成。
 
-- 定义 `AgentStorageBackend` 协议和 DTO。
+- 定义会话与运行的数据结构。
 - 新增 session、message、run、step 表。
 - 新增 DAO 和 `DatabaseAgentStorageBackend`。
-- 接入 `AgentConversationService`。
+- 业务 Service 直接注入数据库存储。
 - 调整 Agent 请求/响应 `session_id` contract。
 - JSON Agent 接口完成可靠写入。
 
-### Phase 1：SSE 存储一致性
+### Phase 1：普通 SSE 存储一致性（设想）
 
 - SSE 开始前创建 running run。
 - run completed 前完成 DB 写入。
