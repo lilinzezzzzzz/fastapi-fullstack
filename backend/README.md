@@ -255,7 +255,7 @@ reload 父进程不读取应用配置；详见[日志部署文档](../docs/loggi
 
 | 原导入 | 当前导入 |
 | --- | --- |
-| `pkg.toolkit.*` | `libs.utils.*`，精简项见[去留表](../plans/pending/FASTAPI_FULLSTACK_LIBS_MIGRATION_PLAN.md#3a-按职责精简工具) |
+| `pkg.toolkit.*` | `libs.utils.*`，精简项见[去留表](../plans/completed/FASTAPI_FULLSTACK_LIBS_MIGRATION_PLAN.md#3a-按职责精简工具) |
 | 其他保留的 `pkg.*` | `libs.*` |
 | `app.utils.signature` | `app.infra.signature` |
 | `app.utils.stream` | `app.core.stream` |

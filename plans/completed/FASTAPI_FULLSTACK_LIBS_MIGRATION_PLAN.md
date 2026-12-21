@@ -4,8 +4,8 @@
 唯一开发示例为独立 HTTP 应用。可复用组件统一从 `libs` 导入，精简后的通用工具放入 `libs.utils`。
 前端继续预留，不选框架、不增加 Node.js 安装或构建要求。
 
-阶段 0–4 和阶段 6 的本地验收已完成。阶段 5 仅验证目标名副本，实际目录和远程更名待单独授权。
-个人项目不保留旧导入兼容层。未提交或推送，未切换已有服务身份。
+七个阶段的 33 项工作均已完成。代码迁移已在本地提交 `736d5dc`，本地目录、GitHub 仓库和
+`origin` 已更名。个人项目不保留旧导入兼容层。此次更名未推送本地提交，未切换已有服务身份。
 
 ## 已确定的边界
 
@@ -24,7 +24,7 @@
 
 本轮不重写其余组件的内部 API，不删除字符匹配、特殊类型、身份提供商、存储、可选操作锁等其他能力。
 不恢复助手、任务或身份应用。核心认证、响应、表结构与迁移历史、缓存键与 TTL、任务名和队列、
-向量集合格式、日志与资源清理契约保持不变。参考[上一轮架构减法记录](../completed/BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)。
+向量集合格式、日志与资源清理契约保持不变。参考[上一轮架构减法记录](BACKEND_PROJECT_SPLIT_AND_SIMPLIFICATION_PLAN.md)。
 
 **兼容选择**　一次切换导入，不提供转发包或别名。旧消费者须迁移或固定旧版本。恢复历史执行现场必须使用原协议及匹配业务版本，
 不能把旧状态交给新 Demo。项目名、包导入根和服务身份是三个不同概念。
@@ -198,17 +198,43 @@ uv run --locked --all-extras --group dev python tests/libs/test_consumers.py jso
 
 - [x] 本地先在仓库外、目录末级为 `fastapi-fullstack` 的干净副本验证相对路径、脚本、测试和镜像构建。
   记录实际 Git 根、当前会话、打开的编辑器、运行进程、工作树和路径依赖。目标冲突或存在链接时停止覆盖。
-- [ ] 实际目录更名须有对该操作的明确授权。先交付可恢复版本，在父目录执行受控迁移，保留 Git 历史和所有本机文件。
+- [x] 实际目录更名须有对该操作的明确授权。先交付可恢复版本，在父目录执行受控迁移，保留 Git 历史和所有本机文件。
   从新路径重新打开工作区，再验证提交标识、分支、远程、计划入口、启动脚本和外部工具引用。用锁文件建立
   新的独立环境，不沿用可能嵌入旧绝对路径的虚拟环境，不删除旧环境或覆盖用户配置。
-- [ ] 远程操作另行确认仓库归属、目标名称可用性、访问权限、流水线、引用与克隆地址。
+- [x] 远程操作另行确认仓库归属、目标名称可用性、访问权限、流水线、引用与克隆地址。
   未授权时保持远程及本地 remote 不变，不推送。若授权迁移，先验证服务端目标对应同一仓库，
   再更新授权范围内的本地地址，验证读取和上游跟踪，不依赖旧地址重定向。远程更名与推送分别处理。
 
-本地目录、服务端名称及 Git remote 各自记录实际结果。缺少外部授权不阻塞阶段 6 的独立副本验证。
-仍待执行的物理或远程更名不得标为完成。只有用户明确调整范围，才可将未实施部分单独移交。
+**本地更名与独立复核**　目标名副本先前已验证脚本、测试和镜像构建。实际更名前确认同级目标不存在且无链接，
+仅一个工作树，未发现运行中的 Docker 容器挂载旧目录。VS Code 和 Ruff 使用过旧路径。
+从 `/Users/lilinze/Developer/local-workspace` 将 `agent-backend` 原地更名为 `fastapi-fullstack`。
+从新路径重新打开 VS Code 并核验 Git 根。旧路径未保留链接。仓库根及 `.git` 的设备号和 inode 未变，
+分支仍为 `main`，HEAD 仍为 `736d5dcab2e45e9463048164d68a54f8ec8d0358`，上游仍为 `origin/main`。
+仅执行本地目录更名时，本地引用与 remote 地址摘要一致，未访问或更改远程仓库。原有本地配置修改保留，仅核对文件元数据和 Git 状态。
 
-**执行与独立复核记录**　只完成目标名副本验证。单一工作树仍在 /Users/lilinze/Developer/local-workspace/agent-backend，当前会话位于旧根，检查时同级目标路径空闲，无链接。lsof 观察到 Code Helper、Ruff 等进程，切换前需重新核对。新路径副本已验证脚本、测试及镜像构建。未改名、改 remote、推送或查询远端。
+- **环境**　旧根和后端虚拟环境含旧绝对路径，分别保留在 Git 忽略的 `runtime/pre-rename-736d5dc/.venv`
+  和 `runtime/pre-rename-736d5dc/backend/.venv`。仅供回切，不在新路径激活。新根执行
+  `UV_OFFLINE=1 ./scripts/backend sync --locked --all-extras --group dev`，重建 `backend/.venv`。
+  Python 3.14.7 的环境前缀指向新路径，新环境 bin 下的普通文件未发现旧绝对路径。
+- **复验**　三个 Shell 入口语法检查、根目录 uv 转发和部署帮助通过。后端 `alembic heads` 为唯一
+  `core_0002`。新路径收集 1066 项，非集成 1036 通过，30 项集成未选。另从新根运行
+  `./scripts/backend run --no-sync python -B -m pytest -p no:cacheprovider tests/orm/test_application_integration.py examples/api/tests/test_live_http.py --run-postgresql-migrations -m integration`，
+  本地临时 PostgreSQL、Redis 与真实 Uvicorn 共 7 项通过，覆盖核心与 HTTP 示例启动、认证、身份隔离和 SSE。
+  本次目录更名未重建镜像，未重跑其余集成。
+- **外部工具**　VS Code 已识别新目录。复核时 Codex 侧栏项目标签为 `fastapi-fullstack`，
+  登记路径仍指向旧根。后续从新目录打开项目，不在旧路径新建同名目录。未修改客户端内部状态或会话归属。
+
+**GitHub 更名与独立复核**　按授权将 `lilinzezzzzzz/agent-backend` 更名为
+[lilinzezzzzzz/fastapi-fullstack](https://github.com/lilinzezzzzzz/fastapi-fullstack)。
+更名前核对所有者与管理权限，目标名称查询返回 404。更名后通过新名称和仓库 ID 分别查询 GitHub，
+确认 ID 仍为 `1002317451`，可见性仍为公开，默认分支仍为 `main`。更名前后 GitHub Actions 工作流数均为 0。
+
+- 通过 `git remote set-url` 将本地 `origin` 更新为 `git@github.com:lilinzezzzzzz/fastapi-fullstack.git`。
+  读写地址一致。通过新地址执行 `git ls-remote --symref origin HEAD refs/heads/main`，
+  与 GitHub 分支 API 交叉核验，远端 `main` 保持在 `f3d8716fe7207fd70669c28637bb346152ba39bc`。
+- 更名前后分别比较 `git ls-remote --refs origin` 排序后的摘要和本地 `git show-ref` 摘要，两者各自不变。
+  本地 `main` 跟踪 `origin/main`，归档时领先两次提交（`b0f85dd`、`736d5dc`），没有落后提交。
+  未执行推送，未验证写入。此次只调整仓库名称、remote 和文档，沿用上方本地更名后的应用复验结果。
 
 ## 阶段 6　独立复核、复验及交付
 
@@ -261,7 +287,7 @@ uv run --locked --all-extras --group dev mypy .
 | 镜像 | 使用本机 Docker Unix socket，镜像字典、排除项、双身份挂载、两种核心预检、旧入口拒绝、迁移和认证全流程通过。复查发现临时副本残留空 app/utils 目录会形成命名空间包，清理后重建镜像，重验旧路径不可导入及 Compose 全流程 |
 | 质量 | Ruff check 通过。修复 3 个新增格式问题，复跑全套非集成与消费者。Ruff format 仍有 34 文件、Black 42 文件，与基线路径一致。mypy 34 文件 88 错误，按路径与错误码无新增。未调整检查配置 |
 
-未切换目录及远程，计划保留在 pending。回退使用基线相应路径成组恢复，独立保留本地配置和后续工作。
+首次验收时目录和远程均未切换，后续状态见阶段 5。回退使用基线相应路径成组恢复，独立保留本地配置和后续工作。
 
 ### 提交前审查修订与复验
 
@@ -280,7 +306,7 @@ uv run --locked --all-extras --group dev mypy .
   `uv run --no-sync python -m pytest tests/api/test_stream_timeout.py tests/orm/test_application_integration.py --run-postgresql-migrations -q -rs`
   通过 10 项，包含上述 5 项集成与 5 项流式测试。三份 Python 文件的 Ruff check 和
   `mypy --follow-imports=silent` 通过，两份测试文件的 Ruff format、Black 检查通过。
-  本轮未重跑镜像、Compose、Milvus 或真实模型。阶段 5 的两项待办保持不变。
+  本轮未重跑镜像、Compose、Milvus 或真实模型。此次提交前复验时阶段 5 的实际目录与远程切换尚未进行。
 
 ### 规划时复核记录
 
