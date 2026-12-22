@@ -297,6 +297,18 @@ HTTP 路由在 `app/routers/`，按 `api/`、`public/` 和 `internal/` 分组。
 
 ## 测试与质量检查
 
+在[仓库根目录](../README.md#本地开发)可使用以下快捷命令。测试路径相对于 `backend/`。
+
+```bash
+make test-core                         # 核心非集成测试，仅需核心依赖和 dev 组
+make test                              # 全部 extras 和 dev 组，排除集成测试
+make test ARGS="tests/api/test_auth.py -v"
+make test ARGS="-k auth -x"
+make check                             # lint、format-check、typecheck
+```
+
+`make format` 和 `make format-check` 使用 Ruff，Black 可单独运行。下文的 uv 命令在 `backend/` 下执行。
+
 本机 Docker Unix socket 有 `postgres:17` 和 `redis:7.4-alpine` 镜像时，可用
 `uv run --locked --all-extras --group dev python -m pytest tests/orm --run-postgresql-migrations -m integration`
 在一次性容器中验证初始历史、真实 Uvicorn 与核心认证。
