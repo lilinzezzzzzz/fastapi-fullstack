@@ -21,7 +21,19 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 
 ## 本地开发
 
-从仓库根使用 `./scripts/backend` 转发 uv 命令，或进入 `backend/` 执行相同的 uv 命令。两者使用
+安装 uv 后，可在仓库根目录用 GNU Make 调用 [Makefile](Makefile) 中的开发命令。
+直接执行 `make` 或 `make help` 查看全部命令。
+
+```bash
+make install     # 按锁文件同步全部 extras 和 dev 组
+make test        # 全量非集成测试
+make check       # Ruff 规则、Ruff 格式、mypy，遇错停止
+```
+
+用 `make -k check` 一次查看三项结果。`make lint-fix` 和 `make format` 会修改源码，需单独执行。
+测试筛选和最小依赖环境见[后端测试与质量检查](backend/README.md#测试与质量检查)。
+
+不用 Make 时，可从仓库根使用 `./scripts/backend` 转发 uv 命令，或进入 `backend/` 执行相同的 uv 命令。两者使用
 `backend/pyproject.toml`、`backend/uv.lock` 和 `backend/.venv`。Python 模块从 `app`、`libs`、`examples` 导入。
 
 ```bash
@@ -32,9 +44,11 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 仓库根的 `.env` 只用于 Compose 编排。离线回归无需创建运行文件。
 旧版用户请先按[本地配置迁移](docs/development/fastapi_fullstack_migration.md#本地配置迁移)核对现有文件。
 
-```bash
-./scripts/backend run uvicorn entrypoints.api:app --lifespan on --host 127.0.0.1 --port 8000 --log-config entrypoints/uvicorn_logging.json
-```
+按[数据库初始化说明](backend/README.md#3-初始化全新-postgresql-数据库)核对目标和迁移状态后，
+运行 `make dev`（热重载）或 `make run`（无热重载），默认监听 `127.0.0.1:8000`。
+`make db-current` 和 `make db-check` 分别查看迁移版本和模型差异。
+`make db-upgrade` 会对当前配置指向的数据库执行 `alembic upgrade head`，仅在确认是本地开发库后使用。
+部署迁移仍使用 `./scripts/deploy`。
 
 ## 现有环境升级
 
