@@ -14,11 +14,13 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import JSON as SA_JSON, String, text
 from sqlalchemy.dialects import postgresql, sqlite
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.engine import Dialect
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.orm import Mapped, mapped_column
 
 from libs.database import Base, BaseDao, JSONType, ModelMixin, new_async_session_maker
 from libs.utils.json import orjson_loads
+from tests.orm.json_cache import assert_json_cache_isolation
 
 
 # ==========================================
@@ -44,20 +46,40 @@ async def persist_json_model(db_session, model: JsonModel) -> None:
     await JsonModelDao(session_provider=db_session).insert(model)
 
 
+@pytest.mark.asyncio
+async def test_sqlite_json_cache_isolation(db_engine: AsyncEngine) -> None:
+    await assert_json_cache_isolation(db_engine)
+
+
 @pytest.mark.parametrize("dialect", [postgresql.dialect(), sqlite.dialect()])
 @pytest.mark.parametrize("none_as_null", [False, True])
-def test_json_dialect_and_null_policy(dialect, none_as_null: bool) -> None:
+def test_json_dialect_and_null_policy(dialect: Dialect, none_as_null: bool) -> None:
     json_type = JSONType(none_as_null=none_as_null)
     impl = json_type.load_dialect_impl(dialect)
+    if dialect.name == "postgresql":
+        assert isinstance(impl, postgresql.JSONB)
+    else:
+        assert isinstance(impl, sqlite.JSON)
     assert impl.none_as_null is none_as_null
     assert json_type.should_evaluate_none is not none_as_null
-    assert isinstance(
-        impl, postgresql.JSONB if dialect.name == "postgresql" else sqlite.JSON
-    )
     processor = json_type.dialect_impl(dialect).bind_processor(dialect)
     assert processor is not None
     assert processor(None) == (None if none_as_null else "null")
     assert processor(SA_JSON.NULL) == "null"
+
+
+@pytest.mark.parametrize("dialect", [postgresql.dialect(), sqlite.dialect()])
+def test_evaluates_none_preserves_original_json_null_policy(dialect: Dialect) -> None:
+    """SQLAlchemy 修改副本的空值策略时，原类型仍将 None 绑定为 SQL NULL。"""
+    original = JSONType(none_as_null=True)
+    evaluated = original.evaluates_none()
+
+    assert original.none_as_null is True
+    assert evaluated.none_as_null is False
+    for json_type, expected in ((original, None), (evaluated, "null")):
+        processor = json_type.dialect_impl(dialect).bind_processor(dialect)
+        assert processor is not None
+        assert processor(None) == expected
 
 
 @pytest.mark.parametrize("dialect", [postgresql.dialect(), sqlite.dialect()])

@@ -130,9 +130,29 @@ SQLite 适合隔离测试中的 ORM/DAO 和本地轻量数据读写。
 不要对 SQLite 运行本仓库的 PostgreSQL initial revision，也不能把 SQLite 测试作为行锁、
 `SKIP LOCKED`、多实例并发或持久化部署的验收。
 
-`JSONType` 在 PostgreSQL 使用 JSONB，在 SQLite 使用原生 JSON；保留 `none_as_null`、JSON null、
-顶层 Mutable 追踪及 SQLite 历史双重编码读取行为。其他方言被明确拒绝，没有 TEXT/CLOB 降级路径。
 SQLite 文件不作为业务数据快照提交到仓库。
+
+## JSON 空值与编译缓存
+
+[`JSONType`](../../backend/libs/database/types.py) 在 PostgreSQL 使用 JSONB，在 SQLite 使用 JSON。
+两种方言都支持顶层 Mutable 变更追踪，SQLite 还兼容历史双重编码数据。其他方言会被明确拒绝。
+
+当 Python `None` 作为绑定参数传入时，默认写入 JSON `null`，设置 `none_as_null=True` 则写入 SQL `NULL`。
+对后者调用 `evaluates_none()` 会得到一个写入 JSON `null` 的副本，原类型仍写入 SQL `NULL`。
+需要切换策略时应创建新类型或使用副本，避免原地修改已参与编译的类型实例。
+
+SQLAlchemy 可以复用相同语句结构和空值策略的编译结果。两种策略需要不同的缓存键，
+否则首次编译的参数处理器会影响后续写入。原类型已参与编译时，副本也必须按自身策略重新生成键。
+此修复不改变表结构，也不会改写历史数据。
+
+升级 SQLAlchemy 后，可在 `backend/` 下运行以下回归测试。第二条需要本机 Docker 和已有的
+`postgres:17` 镜像。测试对照两种写入顺序、复制前是否已编译过原类型，检查缓存条目数量，
+并用数据库的 `json_type` 或 `jsonb_typeof` 区分两种空值。
+
+```bash
+uv run --locked --all-extras --group dev pytest tests/orm/test_json_type.py -q
+uv run --locked --all-extras --group dev pytest tests/orm/test_migrations_integration.py -k json_cache_isolation --run-postgresql-migrations -q
+```
 
 ## SQL 日志与参数保护
 
@@ -148,7 +168,7 @@ SQLite 文件不作为业务数据快照提交到仓库。
 1. 在专用开发数据库上先执行 `uv run alembic upgrade head`，使数据库处于当前 revision。
 2. 核心共享表在 [core_tables()](../../backend/app/models/__init__.py) 登记。
    `core_metadata()` 每次返回独立副本，HTTP 示例共用核心表定义。
-   [作用域操作锁](lock_selection_guide.md#数据库悲观锁)需要使用方单独安装。
+   [事务级咨询锁](lock_selection_guide.md#业务级事务互斥)直接使用 PostgreSQL 内置函数，无须额外建表。
 3. 生成候选迁移：
 
    ```bash

@@ -24,7 +24,6 @@ def test_model_registry_includes_every_model_module() -> None:
         "import pkgutil\n"
         "from app import models\n"
         "registered = {t.name for t in models.core_tables()}\n"
-        "registered.add('scoped_operation_locks')\n"
         "for module in pkgutil.iter_modules(models.__path__, models.__name__ + '.'):\n"
         "    importlib.import_module(module.name)\n"
         "assert set(models.Base.metadata.tables) == registered\n"
@@ -75,6 +74,7 @@ def test_offline_migrations_do_not_load_application_config(tmp_path: Path) -> No
         timeout=30,
     )
     assert 'CREATE TABLE "user"' in result.stdout
+    assert "scoped_operation_locks" not in result.stdout
     assert "CREATE TABLE agent_run" not in result.stdout
     assert "INSERT INTO alembic_version" in result.stdout
     assert "Loading configuration" not in result.stderr
@@ -97,16 +97,14 @@ def test_offline_sql_records_current_head(postgresql_migration_sql: str) -> None
     assert f"'{head}'" in version_writes[-1].split(" WHERE ", 1)[0]
 
 
-def test_optional_lock_table_does_not_change_core_metadata(
+def test_extending_metadata_does_not_change_core_tables(
     db_tables: list[Table],
 ) -> None:
     from app.models import core_metadata, core_tables
-    from app.models.scoped_operation_lock import ScopedOperationLock
 
     extended = core_metadata()
-    lock = ScopedOperationLock.metadata.tables[ScopedOperationLock.__tablename__]
-    lock.to_metadata(extended)
-    assert set(extended.tables) == {"user", "scoped_operation_locks"}
+    Table("consumer_only", extended)
+    assert set(extended.tables) == {"user", "consumer_only"}
     fresh = core_metadata()
     assert set(fresh.tables) == {"user"}
     assert fresh.tables["user"] is not extended.tables["user"]
