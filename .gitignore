@@ -147,11 +147,8 @@ venv.bak/
 # mkdocs documentation
 /site
 
-# Ruff and mypy
+# Ruff
 .ruff_cache/
-.mypy_cache/
-.dmypy.json
-dmypy.json
 
 # Pyre type checker
 .pyre/

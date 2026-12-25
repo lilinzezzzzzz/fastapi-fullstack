@@ -19,6 +19,7 @@ import libs.tracing.otel as otel_runtime
 from app.config import AppSettings, EndpointGuardSource
 from app.schemas.endpoint_guard import EndpointGuardRule
 from libs.tracing import span_context
+from tests.support.config import write_template
 
 
 @pytest.fixture
@@ -416,7 +417,6 @@ def test_guard_rule_cache_is_local_to_one_lifespan(
 ) -> None:
     from app.cache.endpoint_guard import EndpointGuardCache
     from app.config import Settings, init_settings, load_config
-    from tests.config.test_config import write_template
 
     write_template(tmp_path, Path(__file__).resolve().parents[2])
     config = load_config(tmp_path, Settings)

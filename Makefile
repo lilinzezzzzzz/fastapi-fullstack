@@ -37,8 +37,8 @@ format: ## 用 Ruff 格式化（写入文件）
 format-check: ## 检查 Ruff 格式
 	$(RUN) ruff format --check .
 
-typecheck: ## 运行 mypy
-	$(RUN) mypy .
+typecheck: ## 使用 Pyright 检查后端类型
+	$(RUN) pyright
 
 check: lint format-check typecheck ## 静态检查，不修改源码
 

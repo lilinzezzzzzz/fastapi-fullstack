@@ -304,10 +304,14 @@ make test-core                         # 核心非集成测试，仅需核心依
 make test                              # 全部 extras 和 dev 组，排除集成测试
 make test ARGS="tests/api/test_auth.py -v"
 make test ARGS="-k auth -x"
-make check                             # lint、format-check、typecheck
+make lint                              # Ruff 规则检查
+make format-check                      # Ruff 格式检查
+make typecheck                         # Pyright 类型检查
+make check                             # 依次运行以上三项，遇错停止
 ```
 
-`make format` 和 `make format-check` 使用 Ruff，Black 可单独运行。下文的 uv 命令在 `backend/` 下执行。
+`make lint-fix` 和 `make format` 分别用 Ruff 自动修复和格式化，会修改源码。
+下文的 uv 命令在 `backend/` 下执行。
 
 本机 Docker Unix socket 有 `postgres:17` 和 `redis:7.4-alpine` 镜像时，可用
 `uv run --locked --all-extras --group dev python -m pytest tests/orm --run-postgresql-migrations -m integration`
@@ -359,23 +363,22 @@ uv run --locked --all-extras --group dev python -m pytest tests/api/test_auth.py
 uv run --locked --all-extras --group dev python -m pytest tests/middlewares/test_endpoint_guard.py -v
 ```
 
-类型检查：
+静态检查范围由 [pyproject.toml](pyproject.toml) 管理。
 
-```bash
-uv run --locked --all-extras --group dev mypy .
-```
+- Ruff 规则检查和格式化覆盖所有测试用例，包括 HTTP 示例中的用例。
+- Pyright 使用 `basic` 模式，按文件名排除 `**/test_*.py`，保留应用、公共库、示例、迁移和测试基础设施。
+  各级 `conftest.py`、[共享测试工具](tests/support/)、[安装验证脚本](tests/check_install.py)
+  和 [HTTP 示例测试工具](examples/api/tests/support.py) 继续接受类型检查。
+  将跨文件复用的辅助函数放在独立的支持模块中，避免从用例文件导入。
+- Pytest 的用例收集和执行范围不受 Pyright 配置影响。
 
-格式化检查可使用当前 dev 组中的 Black：
-
-```bash
-uv run --locked --all-extras --group dev black --check .
-```
-
-Ruff 检查命令
+运行检查时启用全部 extras，使可选组件也能解析对应的依赖。
+开发组通过 `pyright[nodejs]` 提供 Node.js，无需全局安装。
 
 ```bash
 uv run --locked --all-extras --group dev ruff check .
 uv run --locked --all-extras --group dev ruff format --check .
+uv run --locked --all-extras --group dev pyright
 ```
 
 核心和 HTTP 示例的集成测试无需 Celery Worker 或 Beat。依赖真实服务的测试标记为 `integration`，运行前核对隔离目标。

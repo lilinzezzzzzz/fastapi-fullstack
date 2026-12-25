@@ -8,7 +8,7 @@ from httpx2 import ASGITransport, AsyncClient
 
 import app.main as app_module
 from app.config import AppSettings, Settings, load_config
-from tests.config.test_config import write_template
+from tests.support.config import write_template
 
 
 @pytest.fixture

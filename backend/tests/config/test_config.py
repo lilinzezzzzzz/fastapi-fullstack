@@ -24,6 +24,7 @@ from app.config import (
 )
 from libs.config_loader.fixed import ConfigurationError
 from libs.database import new_async_engine
+from tests.support.config import write_template
 
 
 def test_get_settings_caches_until_reset() -> None:
@@ -229,20 +230,6 @@ def _new_settings(app_config_path: Path, secrets_path: Path) -> Settings:
     (root / "configs").mkdir(exist_ok=True)
     (root / "configs/app.toml").write_bytes(app_config_path.read_bytes())
     return config_module.load_config(root, Settings)
-
-
-def write_template(root: Path, source: Path) -> None:
-    (root / "configs").mkdir(parents=True)
-    (root / "configs/app.toml").write_bytes(
-        (source / "configs/app.example.toml").read_bytes()
-    )
-    template = (source / ".secrets.example").read_text()
-    (root / ".secrets").write_text(
-        "\n".join(
-            line + "test-only" if line.endswith("=") else line
-            for line in template.splitlines()
-        )
-    )
 
 
 def test_fixed_templates_and_source_isolation(
