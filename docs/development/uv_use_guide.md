@@ -1,5 +1,7 @@
 # fastapi-fullstack 的 uv 工作流
 
+> **适用状态**　当前实现。适用于 backend 下的 uv 工程和仓库根目录的开发命令。
+
 Python 工程位于 `backend/`。从仓库根执行 `./scripts/backend <参数>` 等同于进入 `backend/` 后执行
 `uv <参数>`。下文命令默认在 `backend/` 执行。运行核心无需安装 Node.js。
 

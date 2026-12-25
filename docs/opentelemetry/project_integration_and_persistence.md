@@ -1,5 +1,7 @@
 # OpenTelemetry 项目接入与验证
 
+> **适用状态**　当前实现。区分本仓的追踪导出能力和部署方负责的存储与查询。
+
 本仓负责请求关联、Span 生成和 OTLP/HTTP 导出。Collector、持久化存储和查询服务由部署方提供。
 有关传播、采样和交付语义，参阅[上下文传播与 OTLP 原理](opentelemetry_context_and_otlp.md)。
 

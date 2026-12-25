@@ -1,5 +1,7 @@
 # OpenTelemetry 上下文传播与 OTLP 上报机制
 
+> **适用状态**　通用参考。介绍上下文传播和 OTLP 原理，本仓接入范围见[追踪接入指南](project_integration_and_persistence.md)。
+
 本文面向需要理解或设计可观测性链路的开发者，说明 OpenTelemetry 如何把跨端调用关联为同一条 Trace，
 以及 OTLP 在数据上报和持久化链路中的职责边界。本文只介绍通用机制，不描述当前项目已经实现的能力；
 项目现状、代码依据和目标方案见

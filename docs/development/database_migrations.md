@@ -1,5 +1,7 @@
 # 数据库迁移指南
 
+> **适用状态**　当前实现。迁移命令适用于 PostgreSQL，SQLite 仅用于测试和轻量本地存储。
+
 PostgreSQL 的建库和升级由 [Alembic revision](../../backend/migrations/versions/) 管理。
 [ORM 模型](../../backend/app/models/) 描述当前期望结构，revision 固化每一步结构变化，
 仓库不维护完整建库 SQL 快照；需要 SQL 时从迁移历史按需生成。

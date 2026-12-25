@@ -178,7 +178,10 @@ cython_debug/
 # Worktree metadata
 .worktreeinclude
 
-# Local plan archives
+# Local issue archives
+/docs/issues/archived/
+
+# Protect archives left in older checkouts during upgrades
 /plans/completed/
 /plans/history/
 
@@ -188,3 +191,9 @@ runtime/
 
 # SQL exports left by the former root-level Alembic setup
 /migrations/exports/
+
+# Pending issue titles can match ignored directory names such as build/ or runtime/.
+!/docs/issues/pending/*/
+/docs/issues/pending/*/*
+!/docs/issues/pending/*/issue.md
+!/docs/issues/pending/*/plan.md

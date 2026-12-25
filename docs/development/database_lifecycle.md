@@ -1,5 +1,7 @@
 # 数据库连接生命周期与事务锁归属
 
+> **适用状态**　当前实现。适用于本仓数据库连接池、会话和事务管理。
+
 数据库的 engine 和 session maker 由 [Infra 连接入口](../../backend/app/infra/database/connection.py) 管理。
 [公共工厂](../../backend/libs/database/session.py) 只构造资源，生命周期由调用方负责。
 本模块不额外创建 runtime、操作租约或驱动句柄追踪，也不装饰 SQLAlchemy dialect 方法。

@@ -8,8 +8,10 @@
 - 本仓库是 fastapi-fullstack 脚手架，提供 FastAPI 后端和可独立复用的 Python 库；运行方式与依赖版本以
   `backend/README.md`、`backend/pyproject.toml`、`backend/uv.lock` 和现有 entrypoint 为准。前端仅预留说明。
 - 实验 API 放在 `backend/examples/api/` 的独立 demo app，不挂回常规入口；生产运行时代码不得依赖 `backend/examples/`。
-- 计划状态与归档遵循 `plans/AGENTS.md`。Git 跟踪计划索引、规则和 `plans/pending/`。
-  `plans/completed/` 和 `plans/history/` 仅在本地保留。公开文档、构建、测试和运行入口不得依赖本地归档。
+- 技术文档按领域放在 `docs/` 下并纳入 Git。领域文档在主标题后按 [适用状态](docs/README.md#适用状态) 标明一项分类。
+  历史资料注明原项目或版本，区分当时的接口、设计目标和验收结果。混合内容在对应章节标明边界。
+- 事项状态与归档遵循 `docs/issues/AGENTS.md`。Git 跟踪事项索引、规则和 `docs/issues/pending/`。
+  事项归档 `docs/issues/archived/` 仅在本地保留。公开文档、构建、测试和运行入口不得依赖本地归档。
 - `backend/app/` 承载应用装配和业务实现，可以依赖 `backend/libs/`；`backend/libs/` 是可复用基础包，不得反向依赖
   `backend/app/`。通用工具按子模块从 `libs.utils` 导入，包根不预加载可选 SDK。
 - 修改现有能力时优先沿用相邻代码的 Router / Service / DAO / Cache / Schema / Infra 边界，
@@ -30,7 +32,9 @@
 
 ## 本地资料保护
 
-- `plans/completed/` 和 `plans/history/` 保存本地计划归档，`runtime/split-baselines/` 保存拆分前的源码快照。
+- 本地构建或发布文档时排除 `docs/issues/archived/`。禁止强制将归档加入 Git。
+- 旧工作区的 `plans/completed/`、`plans/history/` 沿用本地归档保护，保留忽略规则，禁止强制加入 Git。
+- 新旧事项归档目录保存本地独有资料，`runtime/split-baselines/` 保存拆分前的源码快照。
   Git 忽略规则不提供删除或覆盖保护。不得按缓存或临时产物清理这些目录。
 - 清理前核对精确路径并预演。未经用户明确授权，禁止删除、覆盖上述资料或对其父目录执行覆盖这些路径的批量清理。
   查阅历史优先使用 `git show`。切换版本或恢复文件前检查目标版本的同名路径，保护本地独有内容。
@@ -105,4 +109,4 @@
 | `backend/libs/AGENTS.md` | 公共包及其调用方涉及的共享协议、序列化、资源所有权 |
 | `backend/tests/AGENTS.md` | 测试、fixture、收集隔离与外部服务验证 |
 | `backend/migrations/AGENTS.md` | ORM 结构变更、Alembic revision 与 SQL 导出 |
-| `plans/AGENTS.md` | 实施计划、验收状态及历史记录 |
+| `docs/issues/AGENTS.md` | 开发事项、实施计划、验收状态及历史记录 |
