@@ -39,7 +39,9 @@ def extract_or_create_trace_context(
         is_remote=False,
         trace_flags=TraceFlags(TraceFlags.DEFAULT),
     )
-    return trace.set_span_in_context(NonRecordingSpan(span_context), propagation_context)
+    return trace.set_span_in_context(
+        NonRecordingSpan(span_context), propagation_context
+    )
 
 
 def trace_context_headers(context: Context) -> dict[str, str]:

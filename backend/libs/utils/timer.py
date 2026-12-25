@@ -1,7 +1,9 @@
 import datetime
 
 
-def format_iso_datetime(val: datetime.datetime, *, use_z: bool = True, timespec: str = "milliseconds") -> str:
+def format_iso_datetime(
+    val: datetime.datetime, *, use_z: bool = True, timespec: str = "milliseconds"
+) -> str:
     """
     将 datetime 对象格式化为 ISO 8601 字符串。
     - 有时区信息：保留时区并输出 ISO 格式

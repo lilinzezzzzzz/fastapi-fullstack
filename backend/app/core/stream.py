@@ -67,7 +67,9 @@ async def stream_with_chunk_control[T](
         except TimeoutError:
             # Chunk 生成超时
             if is_sse:
-                logger.warning(f"[Stream Timeout] Chunk generation timed out after {chunk_timeout}s")
+                logger.warning(
+                    f"[Stream Timeout] Chunk generation timed out after {chunk_timeout}s"
+                )
                 err_data = {
                     "code": 40800,
                     "message": f"Stream chunk timed out. No data received for {chunk_timeout}s",

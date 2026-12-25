@@ -1,6 +1,7 @@
 """
 测试用例模板
 """
+
 import logging
 import sys
 

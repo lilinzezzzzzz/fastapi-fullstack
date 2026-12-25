@@ -58,6 +58,7 @@ POLYPHONIC_NAME_OVERRIDES: dict[str, tuple[str, ...]] = {
     "员": ("yun",),
 }
 
+
 def load_mapping(path: Path) -> dict[str, list[str]]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
@@ -75,9 +76,7 @@ def normalize_pinyin_token(token: str) -> str:
     normalized = token.strip().lower().replace("u:", "v").replace("u：", "v")
     normalized = normalized.translate(UMLAUT_TRANSLATION)
     normalized = unicodedata.normalize("NFKD", normalized)
-    normalized = "".join(
-        char for char in normalized if not unicodedata.combining(char)
-    )
+    normalized = "".join(char for char in normalized if not unicodedata.combining(char))
     return "".join(char for char in normalized if "a" <= char <= "z")
 
 
@@ -161,9 +160,7 @@ def rebuild_name_mapping(current_mapping: dict[str, list[str]]) -> dict[str, lis
             canonical_token = canonical_pinyin(char)
             tokens = [canonical_token]
 
-            if (
-                char_frequency(char) <= NON_CANONICAL_AUTO_FREQUENCY_THRESHOLD
-            ):
+            if char_frequency(char) <= NON_CANONICAL_AUTO_FREQUENCY_THRESHOLD:
                 for token in heteronym_tokens(char):
                     if token not in tokens:
                         tokens.append(token)

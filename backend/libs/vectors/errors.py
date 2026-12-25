@@ -1,4 +1,6 @@
-from libs.embeddings.errors import InvalidEmbeddingDimensionError as InvalidEmbeddingDimensionError
+from libs.embeddings.errors import (
+    InvalidEmbeddingDimensionError as InvalidEmbeddingDimensionError,
+)
 
 
 class VectorCoreError(Exception):

@@ -83,11 +83,21 @@ class SearchRequest(BaseModel, extra="forbid"):
 
     @model_validator(mode="after")
     def validate_retrieval_inputs(self) -> SearchRequest:
-        if self.retrieval_mode in {RetrievalMode.DENSE, RetrievalMode.HYBRID} and self.vector is None:
+        if (
+            self.retrieval_mode in {RetrievalMode.DENSE, RetrievalMode.HYBRID}
+            and self.vector is None
+        ):
             raise ValueError(f"{self.retrieval_mode.value} 检索需要 query vector")
-        if self.retrieval_mode in {RetrievalMode.FULL_TEXT, RetrievalMode.HYBRID} and not self.query_text:
+        if (
+            self.retrieval_mode in {RetrievalMode.FULL_TEXT, RetrievalMode.HYBRID}
+            and not self.query_text
+        ):
             raise ValueError(f"{self.retrieval_mode.value} 检索需要 query_text")
-        if self.retrieval_mode == RetrievalMode.AUTO and self.vector is None and not self.query_text:
+        if (
+            self.retrieval_mode == RetrievalMode.AUTO
+            and self.vector is None
+            and not self.query_text
+        ):
             raise ValueError("至少需要提供 query vector 或 query_text")
         return self
 

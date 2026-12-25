@@ -231,22 +231,29 @@ class TestAsyncHttpClient:
         mock_response = MagicMock()
         mock_response.status_code = 500
         # 设置 text 属性访问时抛出异常
-        type(mock_response).text = property(lambda self: (_ for _ in ()).throw(Exception("Text error")))
+        type(mock_response).text = property(
+            lambda self: (_ for _ in ()).throw(Exception("Text error"))
+        )
 
         msg = AsyncHttpClient._get_error_message(mock_response)
         assert "Failed to get response.text" in msg
         assert "status_code=500" in msg
 
-    @pytest.mark.parametrize("method,expected_method", [
-        ("get", "GET"),
-        ("post", "POST"),
-        ("put", "PUT"),
-        ("delete", "DELETE"),
-    ])
+    @pytest.mark.parametrize(
+        "method,expected_method",
+        [
+            ("get", "GET"),
+            ("post", "POST"),
+            ("put", "PUT"),
+            ("delete", "DELETE"),
+        ],
+    )
     @pytest.mark.asyncio
     async def test_http_methods(self, client, method, expected_method):
         """测试 HTTP 方法调用"""
-        with patch.object(client.client, "request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            client.client, "request", new_callable=AsyncMock
+        ) as mock_request:
             mock_response = MagicMock()
             mock_response.status_code = 200
             mock_response.is_error = False
@@ -264,7 +271,9 @@ class TestAsyncHttpClient:
     @pytest.mark.asyncio
     async def test_request_with_error_response(self, client):
         """测试请求返回错误响应"""
-        with patch.object(client.client, "request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            client.client, "request", new_callable=AsyncMock
+        ) as mock_request:
             mock_response = MagicMock()
             mock_response.status_code = 404
             mock_response.is_error = True
@@ -280,10 +289,14 @@ class TestAsyncHttpClient:
     @pytest.mark.asyncio
     async def test_request_with_http_status_error(self, client):
         """测试请求抛出 HTTPStatusError"""
-        with patch.object(client.client, "request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            client.client, "request", new_callable=AsyncMock
+        ) as mock_request:
             mock_response = MagicMock()
             mock_response.status_code = 500
-            exc = httpx2.HTTPStatusError("Server Error", request=MagicMock(), response=mock_response)
+            exc = httpx2.HTTPStatusError(
+                "Server Error", request=MagicMock(), response=mock_response
+            )
             mock_request.side_effect = exc
 
             result = await client.get("/error")
@@ -294,7 +307,9 @@ class TestAsyncHttpClient:
     @pytest.mark.asyncio
     async def test_request_with_request_error(self, client):
         """测试请求抛出 RequestError（网络错误）"""
-        with patch.object(client.client, "request", new_callable=AsyncMock) as mock_request:
+        with patch.object(
+            client.client, "request", new_callable=AsyncMock
+        ) as mock_request:
             mock_request.side_effect = httpx2.RequestError("Connection failed")
 
             result = await client.get("/timeout")
@@ -315,7 +330,7 @@ class TestAsyncHttpClient:
 
             async def mock_aiter_bytes(chunk_size):
                 for i in range(0, len(file_content), chunk_size):
-                    yield file_content[i:i + chunk_size]
+                    yield file_content[i : i + chunk_size]
 
             mock_response.aiter_bytes = mock_aiter_bytes
 

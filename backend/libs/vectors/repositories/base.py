@@ -2,8 +2,17 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import Any, cast
 
-from libs.vectors.backends.base import CollectionSpec, IsolationMode, ScalarDataType, ScalarFieldSpec, VectorBackend
-from libs.vectors.context_assembly import ContextAssemblyResult, DocumentContextAssembler
+from libs.vectors.backends.base import (
+    CollectionSpec,
+    IsolationMode,
+    ScalarDataType,
+    ScalarFieldSpec,
+    VectorBackend,
+)
+from libs.vectors.context_assembly import (
+    ContextAssemblyResult,
+    DocumentContextAssembler,
+)
 from libs.vectors.contracts import (
     ConsistencyLevel,
     FilterCondition,
@@ -90,7 +99,9 @@ class BaseVectorRepository[T](ABC):
             raise ValueError("isolation_mode=shared_filter 需要显式传入 scope_value")
         scope_scalar_field = find_scalar_field(spec=spec, field_name=scope_field)
         if scope_scalar_field is None:
-            raise ValueError(f"scope_field 必须出现在 collection_spec.scalar_fields 中: field={scope_field}")
+            raise ValueError(
+                f"scope_field 必须出现在 collection_spec.scalar_fields 中: field={scope_field}"
+            )
         validate_scope_value_type(field=scope_scalar_field, value=self.scope_value)
 
         return [
@@ -402,7 +413,9 @@ class BaseVectorRepository[T](ABC):
         assembler = context_assembler or DocumentContextAssembler()
         return assembler.assemble(result=retrieval_result)
 
-    async def _prepare_records(self, *, records: Sequence[VectorRecord]) -> list[VectorRecord]:
+    async def _prepare_records(
+        self, *, records: Sequence[VectorRecord]
+    ) -> list[VectorRecord]:
         """预处理记录：为缺失 embedding 的记录批量生成向量。
 
         流程：
@@ -410,7 +423,9 @@ class BaseVectorRepository[T](ABC):
         2. 批量调用 embedder 生成向量（减少 API 调用次数）
         3. 将生成的向量填充回对应记录
         """
-        missing_embedding_indexes = [index for index, record in enumerate(records) if record.embedding is None]
+        missing_embedding_indexes = [
+            index for index, record in enumerate(records) if record.embedding is None
+        ]
         if not missing_embedding_indexes:
             return list(records)
 
@@ -423,7 +438,9 @@ class BaseVectorRepository[T](ABC):
 
         prepared_records = list(records)
         for index, embedding in zip(missing_embedding_indexes, embeddings, strict=True):
-            prepared_records[index] = prepared_records[index].model_copy(update={"embedding": embedding})
+            prepared_records[index] = prepared_records[index].model_copy(
+                update={"embedding": embedding}
+            )
         return prepared_records
 
     def _build_search_request(
@@ -462,9 +479,13 @@ class BaseVectorRepository[T](ABC):
         )
 
 
-def find_scalar_field(*, spec: CollectionSpec, field_name: str) -> ScalarFieldSpec | None:
+def find_scalar_field(
+    *, spec: CollectionSpec, field_name: str
+) -> ScalarFieldSpec | None:
     """按字段名查找 collection scalar field。"""
-    return next((field for field in spec.scalar_fields if field.name == field_name), None)
+    return next(
+        (field for field in spec.scalar_fields if field.name == field_name), None
+    )
 
 
 def validate_scope_value_type(*, field: ScalarFieldSpec, value: ScopeValue) -> None:
@@ -474,15 +495,21 @@ def validate_scope_value_type(*, field: ScalarFieldSpec, value: ScopeValue) -> N
 
     if field.data_type == ScalarDataType.INT64:
         if not isinstance(value, int):
-            raise TypeError(f"scope_field={field.name} 使用 INT64 时 scope_value 必须是 int")
+            raise TypeError(
+                f"scope_field={field.name} 使用 INT64 时 scope_value 必须是 int"
+            )
         return
 
     if field.data_type == ScalarDataType.STRING:
         if not isinstance(value, str):
-            raise TypeError(f"scope_field={field.name} 使用 STRING 时 scope_value 必须是 str")
+            raise TypeError(
+                f"scope_field={field.name} 使用 STRING 时 scope_value 必须是 str"
+            )
         return
 
-    raise ValueError(f"scope_field={field.name} 只支持 INT64 或 STRING，不支持 {field.data_type.value}")
+    raise ValueError(
+        f"scope_field={field.name} 只支持 INT64 或 STRING，不支持 {field.data_type.value}"
+    )
 
 
 def as_scalar_list(values: list[Any]) -> list[ScalarValue]:

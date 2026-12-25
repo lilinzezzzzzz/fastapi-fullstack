@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field
 from libs.vectors.contracts import RetrievalMode, ScalarValue, SearchHit
 
 type ChunkReranker = Callable[..., list[SearchHit] | Awaitable[list[SearchHit]]]
-type DocumentReranker = Callable[..., list["CollapsedSearchHit"] | Awaitable[list["CollapsedSearchHit"]]]
+type DocumentReranker = Callable[
+    ..., list["CollapsedSearchHit"] | Awaitable[list["CollapsedSearchHit"]]
+]
 
 
 class DedupKeepStrategy(StrEnum):
@@ -118,7 +120,9 @@ class PostRetrievalPipeline:
             query_vector=query_vector,
         )
         if self._config.collapse.max_documents is not None:
-            reranked_documents = reranked_documents[: self._config.collapse.max_documents]
+            reranked_documents = reranked_documents[
+                : self._config.collapse.max_documents
+            ]
 
         return PostRetrievalResult(
             hits=reranked_hits,
@@ -173,9 +177,12 @@ class PostRetrievalPipeline:
             if dedup_key not in unique_hits:
                 unique_hits[dedup_key] = hit
                 continue
-            if self._config.dedup.keep_strategy == DedupKeepStrategy.BEST_SCORE and self._is_better_hit(
-                candidate=hit,
-                current=unique_hits[dedup_key],
+            if (
+                self._config.dedup.keep_strategy == DedupKeepStrategy.BEST_SCORE
+                and self._is_better_hit(
+                    candidate=hit,
+                    current=unique_hits[dedup_key],
+                )
             ):
                 unique_hits[dedup_key] = hit
 
@@ -267,7 +274,9 @@ class PostRetrievalPipeline:
 
     @staticmethod
     def _hit_sort_key(hit: SearchHit) -> tuple[float, float, int]:
-        relevance = hit.relevance_score if hit.relevance_score is not None else float("-inf")
+        relevance = (
+            hit.relevance_score if hit.relevance_score is not None else float("-inf")
+        )
         raw = hit.raw_score if hit.raw_score is not None else float("-inf")
         return relevance, raw, -hit.id
 
@@ -276,7 +285,11 @@ class PostRetrievalPipeline:
 
     @staticmethod
     def _document_sort_key(document: CollapsedSearchHit) -> tuple[float, float, int]:
-        relevance = document.relevance_score if document.relevance_score is not None else float("-inf")
+        relevance = (
+            document.relevance_score
+            if document.relevance_score is not None
+            else float("-inf")
+        )
         raw = document.raw_score if document.raw_score is not None else float("-inf")
         return relevance, raw, -document.primary_hit_id
 
@@ -288,7 +301,9 @@ class PostRetrievalPipeline:
 
     @staticmethod
     def _is_better_hit(*, candidate: SearchHit, current: SearchHit) -> bool:
-        return PostRetrievalPipeline._hit_sort_key(candidate) > PostRetrievalPipeline._hit_sort_key(current)
+        return PostRetrievalPipeline._hit_sort_key(
+            candidate
+        ) > PostRetrievalPipeline._hit_sort_key(current)
 
     @staticmethod
     async def _maybe_await[T](value: T | Awaitable[T]) -> T:

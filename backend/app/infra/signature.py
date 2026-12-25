@@ -12,7 +12,9 @@ def init_signature_auth_handler():
     if _signature_auth_handler is not None:
         return
 
-    _signature_auth_handler = SignatureAuthHandler(secret_key=settings.secrets.jwt_secret.get_secret_value())
+    _signature_auth_handler = SignatureAuthHandler(
+        secret_key=settings.secrets.jwt_secret.get_secret_value()
+    )
 
     logger.success("Signature Auth Handler initialized Successfully.")
 
@@ -24,7 +26,9 @@ def reset_signature_auth_handler() -> None:
 
 def get_signature_auth_handler() -> SignatureAuthHandler:
     if _signature_auth_handler is None:
-        raise RuntimeError("Signature Auth Handler not initialized. Call init_signature_auth_handler() first.")
+        raise RuntimeError(
+            "Signature Auth Handler not initialized. Call init_signature_auth_handler() first."
+        )
     return _signature_auth_handler
 
 

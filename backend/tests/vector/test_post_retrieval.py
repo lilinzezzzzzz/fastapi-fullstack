@@ -136,4 +136,7 @@ def test_post_retrieval_falls_back_to_chunk_id_when_no_document_key():
         )
     )
 
-    assert [document.document_key for document in result.documents] == ["hit:1", "hit:2"]
+    assert [document.document_key for document in result.documents] == [
+        "hit:1",
+        "hit:2",
+    ]
