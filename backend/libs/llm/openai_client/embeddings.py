@@ -1,7 +1,6 @@
 from collections.abc import Sequence
 
 import openai
-from openai import NOT_GIVEN
 from openai.types import CreateEmbeddingResponse
 
 from libs.embeddings.base import BaseEmbedder
@@ -44,7 +43,7 @@ class OpenAIEmbeddingsClient(BaseOpenAIClient, BaseEmbedder):
         return await self.client.embeddings.create(
             input=input if isinstance(input, str) else list(input),
             model=self.model,
-            dimensions=dimensions if dimensions is not None else NOT_GIVEN,
+            dimensions=dimensions if dimensions is not None else openai.omit,
             encoding_format="float",
         )
 

@@ -1,9 +1,7 @@
-from pathlib import Path
-
 import oss2
 
-from libs.oss.base import BaseStorage
 from libs.concurrency import anyio_run_in_thread
+from libs.oss.base import BaseStorage, UploadSource, prepare_upload
 
 
 class AliyunOSSBackend(BaseStorage):
@@ -35,27 +33,21 @@ class AliyunOSSBackend(BaseStorage):
     async def close(self) -> None:
         await anyio_run_in_thread(self.bucket.session.session.close)
 
-    async def upload(self, file_obj, path: str, content_type: str | None = None) -> str:
+    async def upload(
+        self,
+        file_obj: UploadSource,
+        path: str,
+        content_type: str | None = None,
+    ) -> str:
         headers = {"Content-Type": content_type} if content_type else None
 
-        def _sync_upload():
+        def _sync_upload() -> None:
             try:
-                # 1. 路径上传
-                if isinstance(file_obj, (str, Path)):
-                    self.bucket.put_object_from_file(path, str(file_obj), headers=headers)
-                # 2. Bytes 上传
-                elif isinstance(file_obj, bytes):
-                    self.bucket.put_object(path, file_obj, headers=headers)
-                # 3. FastAPI UploadFile 或 文件对象
+                source = prepare_upload(file_obj)
+                if isinstance(source, str):
+                    self.bucket.put_object_from_file(path, source, headers=headers)
                 else:
-                    # 兼容 FastAPI UploadFile
-                    real_file = file_obj.file if hasattr(file_obj, "file") else file_obj
-
-                    if hasattr(real_file, "seek"):
-                        real_file.seek(0)
-
-                    self.bucket.put_object(path, real_file, headers=headers)
-
+                    self.bucket.put_object(path, source, headers=headers)
             except oss2.exceptions.OssError as e:
                 raise Exception(f"Aliyun OSS Upload failed: {e}") from e
 

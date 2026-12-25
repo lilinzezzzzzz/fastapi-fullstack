@@ -17,6 +17,7 @@ from anyio import (
     move_on_after,
 )
 from anyio.abc import TaskGroup
+from anyio.from_thread import run_sync as run_on_event_loop
 
 from libs.concurrency._names import get_callable_name
 from libs.concurrency.limits import (
@@ -184,8 +185,9 @@ class AnyioTaskHandler:
             finally:
                 # 事件循环已退出时，绑定该循环的额度也不再被使用。
                 with suppress(anyio.RunFinishedError):
-                    anyio.from_thread.run_sync(
-                        self._thread_limiter.release_on_behalf_of, borrower
+                    run_on_event_loop(
+                        self._thread_limiter.release_on_behalf_of,
+                        borrower,
                     )
 
         try:
