@@ -15,7 +15,12 @@ from libs.vectors.backends.milvus.types import (
     MilvusCollectionSpec,
     MilvusDenseIndexType,
 )
-from libs.vectors.contracts import ConsistencyLevel, RetrievalMode, SearchRequest, SearchReranker
+from libs.vectors.contracts import (
+    ConsistencyLevel,
+    RetrievalMode,
+    SearchRequest,
+    SearchReranker,
+)
 from libs.vectors.errors import CollectionSchemaMismatchError
 
 
@@ -25,7 +30,9 @@ async def _run_direct(func, *args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def patch_run_in_thread():
-    with patch("libs.vectors.backends.milvus.backend.anyio_run_in_thread", new=_run_direct):
+    with patch(
+        "libs.vectors.backends.milvus.backend.anyio_run_in_thread", new=_run_direct
+    ):
         yield
 
 
@@ -103,7 +110,10 @@ def test_build_index_params_uses_hnsw_by_default(collection_spec: MilvusCollecti
 
     build_index_params(client=client, spec=collection_spec)
 
-    assert index_params.add_index.call_args.kwargs["index_type"] == MilvusDenseIndexType.HNSW.value
+    assert (
+        index_params.add_index.call_args.kwargs["index_type"]
+        == MilvusDenseIndexType.HNSW.value
+    )
 
 
 def test_ensure_collection_uses_session_consistency(
@@ -115,7 +125,10 @@ def test_ensure_collection_uses_session_consistency(
 
     asyncio.run(backend.ensure_collection(spec=collection_spec))
 
-    assert mock_client.create_collection.call_args.kwargs["consistency_level"] == ConsistencyLevel.SESSION.value
+    assert (
+        mock_client.create_collection.call_args.kwargs["consistency_level"]
+        == ConsistencyLevel.SESSION.value
+    )
 
 
 def test_fetch_uses_session_consistency_by_default(
@@ -134,7 +147,10 @@ def test_fetch_uses_session_consistency_by_default(
 
     asyncio.run(backend.fetch(spec=collection_spec, ids=[1]))
 
-    assert mock_client.query.call_args.kwargs["consistency_level"] == ConsistencyLevel.SESSION.value
+    assert (
+        mock_client.query.call_args.kwargs["consistency_level"]
+        == ConsistencyLevel.SESSION.value
+    )
 
 
 def test_fetch_allows_strong_consistency_override(
@@ -153,7 +169,10 @@ def test_fetch_allows_strong_consistency_override(
         )
     )
 
-    assert mock_client.query.call_args.kwargs["consistency_level"] == ConsistencyLevel.STRONG.value
+    assert (
+        mock_client.query.call_args.kwargs["consistency_level"]
+        == ConsistencyLevel.STRONG.value
+    )
 
 
 def test_fetch_requires_ids_or_filters(
@@ -173,7 +192,9 @@ def test_search_dense_uses_session_consistency_by_default(
     mock_client: MagicMock,
 ):
     mock_client.has_collection.return_value = True
-    mock_client.search.return_value = [[{"id": 1, "distance": 0.01, "entity": {"text": "hello"}}]]
+    mock_client.search.return_value = [
+        [{"id": 1, "distance": 0.01, "entity": {"text": "hello"}}]
+    ]
 
     asyncio.run(
         backend.search(
@@ -182,8 +203,14 @@ def test_search_dense_uses_session_consistency_by_default(
         )
     )
 
-    assert mock_client.search.call_args.kwargs["consistency_level"] == ConsistencyLevel.SESSION.value
-    assert mock_client.search.call_args.kwargs["anns_field"] == collection_spec.vector_field
+    assert (
+        mock_client.search.call_args.kwargs["consistency_level"]
+        == ConsistencyLevel.SESSION.value
+    )
+    assert (
+        mock_client.search.call_args.kwargs["anns_field"]
+        == collection_spec.vector_field
+    )
     assert mock_client.search.call_args.kwargs["search_params"] == {
         "metric_type": "COSINE",
         "params": {"ef": 64},
@@ -219,7 +246,9 @@ def test_search_dense_merges_default_and_request_search_params(
         "round_decimal": -1,
     }
     mock_client.has_collection.return_value = True
-    mock_client.search.return_value = [[{"id": 1, "distance": 0.01, "entity": {"text": "hello"}}]]
+    mock_client.search.return_value = [
+        [{"id": 1, "distance": 0.01, "entity": {"text": "hello"}}]
+    ]
 
     asyncio.run(
         backend.search(
@@ -293,7 +322,9 @@ def test_search_hybrid_uses_rrf_reranker_by_default(
     mock_client: MagicMock,
 ):
     mock_client.has_collection.return_value = True
-    mock_client.hybrid_search.return_value = [[{"id": 1, "score": 0.8, "entity": {"text": "hello"}}]]
+    mock_client.hybrid_search.return_value = [
+        [{"id": 1, "score": 0.8, "entity": {"text": "hello"}}]
+    ]
 
     asyncio.run(
         backend.search(
@@ -310,7 +341,10 @@ def test_search_hybrid_uses_rrf_reranker_by_default(
     assert call_kwargs["consistency_level"] == ConsistencyLevel.SESSION.value
     assert len(call_kwargs["reqs"]) == 2
     assert call_kwargs["reqs"][0]._anns_field == full_text_spec.vector_field
-    assert call_kwargs["reqs"][1]._anns_field == full_text_spec.full_text_search.sparse_vector_field
+    assert (
+        call_kwargs["reqs"][1]._anns_field
+        == full_text_spec.full_text_search.sparse_vector_field
+    )
     assert call_kwargs["ranker"].dict() == {"strategy": "rrf", "params": {"k": 60}}
 
     results = asyncio.run(
@@ -358,7 +392,9 @@ def test_search_full_text_only_uses_sparse_field(
     mock_client: MagicMock,
 ):
     mock_client.has_collection.return_value = True
-    mock_client.search.return_value = [[{"id": 1, "score": 4.2, "entity": {"text": "hello"}}]]
+    mock_client.search.return_value = [
+        [{"id": 1, "score": 4.2, "entity": {"text": "hello"}}]
+    ]
 
     asyncio.run(
         backend.search(
@@ -372,23 +408,33 @@ def test_search_full_text_only_uses_sparse_field(
     )
 
     call_kwargs = mock_client.search.call_args.kwargs
-    assert call_kwargs["anns_field"] == full_text_spec.full_text_search.sparse_vector_field
+    assert (
+        call_kwargs["anns_field"] == full_text_spec.full_text_search.sparse_vector_field
+    )
     assert call_kwargs["data"] == ["hello"]
 
 
-def test_build_schema_adds_sparse_field_and_bm25_function(full_text_spec: MilvusCollectionSpec):
+def test_build_schema_adds_sparse_field_and_bm25_function(
+    full_text_spec: MilvusCollectionSpec,
+):
     schema = build_schema(spec=full_text_spec)
 
     sparse_field = next(
-        field for field in schema.fields if field.name == full_text_spec.full_text_search.sparse_vector_field
+        field
+        for field in schema.fields
+        if field.name == full_text_spec.full_text_search.sparse_vector_field
     )
     assert sparse_field.dtype == DataType.SPARSE_FLOAT_VECTOR
 
     bm25_function = next(
-        function for function in schema.functions if function.name == full_text_spec.full_text_search.function_name
+        function
+        for function in schema.functions
+        if function.name == full_text_spec.full_text_search.function_name
     )
     assert bm25_function.type == FunctionType.BM25
-    assert bm25_function.output_field_names == [full_text_spec.full_text_search.sparse_vector_field]
+    assert bm25_function.output_field_names == [
+        full_text_spec.full_text_search.sparse_vector_field
+    ]
 
 
 def test_ensure_collection_rejects_varchar_primary_key(
@@ -401,7 +447,11 @@ def test_ensure_collection_rejects_varchar_primary_key(
         "fields": [
             {"name": collection_spec.id_field, "type": "VarChar"},
             {"name": collection_spec.text_field, "type": "VarChar"},
-            {"name": collection_spec.vector_field, "type": "FloatVector", "params": {"dim": collection_spec.dimension}},
+            {
+                "name": collection_spec.vector_field,
+                "type": "FloatVector",
+                "params": {"dim": collection_spec.dimension},
+            },
             {"name": collection_spec.payload_field, "type": "JSON"},
         ]
     }

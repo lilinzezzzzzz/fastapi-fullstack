@@ -43,7 +43,9 @@ class _RankedShapeCandidate:
 class ShapeCharsMatcher:
     """按字形特征对外部候选集做轻量重排。"""
 
-    _DEFAULT_SHAPE_FEATURES_PATH = Path(__file__).resolve().parent / "chars" / "shape" / "name_shape_chars.json"
+    _DEFAULT_SHAPE_FEATURES_PATH = (
+        Path(__file__).resolve().parent / "chars" / "shape" / "name_shape_chars.json"
+    )
     _SHAPE_NEIGHBOR_MISS_RANK = 1_000_000
 
     def __init__(
@@ -51,7 +53,9 @@ class ShapeCharsMatcher:
         *,
         shape_features_path: Path | None = None,
     ) -> None:
-        self._shape_features_path = shape_features_path or self._DEFAULT_SHAPE_FEATURES_PATH
+        self._shape_features_path = (
+            shape_features_path or self._DEFAULT_SHAPE_FEATURES_PATH
+        )
         self._preloaded = False
         self._preload_lock = threading.Lock()
 
@@ -82,7 +86,9 @@ class ShapeCharsMatcher:
     def _load_shape_features(self) -> ShapeFeatureMapping:
         data = json.loads(self._shape_features_path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            raise ValueError(f"{self._shape_features_path.name} 内容格式无效，期望 dict[str, feature]")
+            raise ValueError(
+                f"{self._shape_features_path.name} 内容格式无效，期望 dict[str, feature]"
+            )
 
         normalized: ShapeFeatureMapping = {}
         for char, raw_feature in data.items():
@@ -93,12 +99,18 @@ class ShapeCharsMatcher:
 
             component_tokens = raw_feature.get("component_tokens")
             if isinstance(component_tokens, list):
-                feature["component_tokens"] = [token for token in component_tokens if isinstance(token, str) and token]
+                feature["component_tokens"] = [
+                    token
+                    for token in component_tokens
+                    if isinstance(token, str) and token
+                ]
 
             shape_neighbors = raw_feature.get("shape_neighbors")
             if isinstance(shape_neighbors, list):
                 feature["shape_neighbors"] = [
-                    neighbor for neighbor in shape_neighbors if isinstance(neighbor, str) and neighbor
+                    neighbor
+                    for neighbor in shape_neighbors
+                    if isinstance(neighbor, str) and neighbor
                 ]
 
             if feature:
@@ -183,7 +195,9 @@ class ShapeCharsMatcher:
             for index, char in enumerate(candidate_pool)
         ]
 
-        def rank_key(candidate: _RankedShapeCandidate) -> tuple[ShapeCandidateRank, int]:
+        def rank_key(
+            candidate: _RankedShapeCandidate,
+        ) -> tuple[ShapeCandidateRank, int]:
             return (candidate.rank, candidate.input_order)
 
         if n is not None and n < len(ranked_candidates):

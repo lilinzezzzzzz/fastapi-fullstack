@@ -23,13 +23,20 @@ class JSONType(TypeDecorator):
     impl = SA_JSON
     cache_ok = True
 
-    def __init__(self, *, none_as_null: bool = False) -> None:
+    # SQLAlchemy 2.0 从普通构造参数提取缓存键，不能将此参数声明为仅限关键字。
+    def __init__(self, none_as_null: bool = False) -> None:
         super().__init__()
         self.none_as_null = none_as_null
 
     @property
     def should_evaluate_none(self) -> bool:
         return not self.none_as_null
+
+    @should_evaluate_none.setter
+    def should_evaluate_none(self, value: bool) -> None:
+        # evaluates_none() 浅复制类型，副本可能继承原实例已计算的键。
+        self.none_as_null = not value
+        self.__dict__.pop("_static_cache_key", None)
 
     @property
     def python_type(self) -> type[object]:

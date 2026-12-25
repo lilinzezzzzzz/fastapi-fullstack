@@ -42,12 +42,16 @@ class AnyioFile:
 
     # 使用 overload 提供更准确的类型推断提示
     @overload
-    async def read(self, mode: Literal["r"] = "r", encoding: str | None = "utf-8") -> str: ...
+    async def read(
+        self, mode: Literal["r"] = "r", encoding: str | None = "utf-8"
+    ) -> str: ...
 
     @overload
     async def read(self, mode: Literal["rb", "br"], encoding: None = None) -> bytes: ...
 
-    async def read(self, mode: Literal["r", "rb", "br"] = "r", encoding: str | None = "utf-8") -> str | bytes:
+    async def read(
+        self, mode: Literal["r", "rb", "br"] = "r", encoding: str | None = "utf-8"
+    ) -> str | bytes:
         """
         读取完整文件内容。
         注意：这会将整个文件加载到内存，大文件请慎用。
@@ -82,7 +86,9 @@ class AnyioFile:
                         break
                     yield chunk
         else:
-            async with await self._path.open(mode=cast(Any, mode), encoding=encoding) as f:
+            async with await self._path.open(
+                mode=cast(Any, mode), encoding=encoding
+            ) as f:
                 while True:
                     chunk = await f.read(chunk_size)
                     if not chunk:
@@ -135,7 +141,9 @@ class AnyioFile:
 
         # 参数校验：提前报错比进入 IO 后报错更好
         if is_binary and not isinstance(data, (bytes, bytearray, memoryview)):
-            raise TypeError(f"Binary mode '{mode}' requires bytes-like data, got {type(data)}")
+            raise TypeError(
+                f"Binary mode '{mode}' requires bytes-like data, got {type(data)}"
+            )
         if not is_binary and not isinstance(data, str):
             raise TypeError(f"Text mode '{mode}' requires str data, got {type(data)}")
 
@@ -148,7 +156,9 @@ class AnyioFile:
                     await f.flush()
                 return n
         else:
-            async with await self._path.open(mode=cast(Any, mode), encoding=encoding) as f:
+            async with await self._path.open(
+                mode=cast(Any, mode), encoding=encoding
+            ) as f:
                 n = await f.write(data)
                 if flush:
                     await f.flush()

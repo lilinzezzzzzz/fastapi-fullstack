@@ -25,13 +25,16 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from app import models
 from app.dao.user import UserDao
 from app.infra.database import connection as database_module
 from app.models import User
+from libs.database import acquire_transaction_lock, try_acquire_transaction_lock
 from libs.database.audit import AuditActor
+from tests.orm.json_cache import assert_json_cache_isolation
 
 pytestmark = pytest.mark.integration
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -538,87 +541,185 @@ migrate_application(metadata, load)""",
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("committed_identity", [False, True])
-async def test_scoped_lock_try_contention_keeps_caller_transaction_usable(
-    postgres_project: Path,
-    postgres_engine: AsyncEngine,
-    committed_identity: bool,
-) -> None:
-    """覆盖首次插入竞争和已有身份行竞争，不操作测试容器外的数据库。"""
-    from app.dao.scoped_operation_lock import ScopedOperationLockDao
-    from app.models.scoped_operation_lock import ScopedOperationLock
+async def test_postgresql_json_cache_isolation(postgres_engine: AsyncEngine) -> None:
+    await assert_json_cache_isolation(postgres_engine)
 
-    async with postgres_engine.begin() as conn:
-        await conn.run_sync(
-            ScopedOperationLock.metadata.tables[
-                ScopedOperationLock.__tablename__
-            ].create
-        )
-    sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
-    dao = ScopedOperationLockDao(session_provider=sessions)
-    async with sessions() as owner, sessions() as contender:
-        if committed_identity:
-            async with owner.begin():
-                assert await dao.acquire(
-                    session=owner, operation_scope="test", resource_key="one", wait=True
+
+@pytest.mark.asyncio
+async def test_advisory_lock_rejects_driver_autocommit(
+    postgres_engine: AsyncEngine,
+) -> None:
+    engine = postgres_engine.execution_options(isolation_level="AUTOCOMMIT")
+    async with async_sessionmaker(engine).begin() as session:
+        for lock in (acquire_transaction_lock, try_acquire_transaction_lock):
+            with pytest.raises(RuntimeError, match="自动提交"):
+                await lock(session, scope="test", resource_key="one")
+
+
+@pytest.mark.asyncio
+async def test_advisory_lock_rejects_read_only_before_locking(
+    postgres_engine: AsyncEngine,
+) -> None:
+    """只读事务不能取得空闲锁，也不能把只读错误误报为锁竞争。"""
+    sessions = async_sessionmaker(postgres_engine)
+    async with sessions.begin() as reader, sessions.begin() as writer:
+        await reader.execute(text("SET TRANSACTION READ ONLY"))
+        await reader.execute(text("SET LOCAL lock_timeout = '1s'"))
+        for lock in (acquire_transaction_lock, try_acquire_transaction_lock):
+            key = lock.__name__
+            with pytest.raises(RuntimeError, match="只读事务"):
+                await lock(reader, scope="test", resource_key=key)
+            assert await try_acquire_transaction_lock(
+                writer,
+                scope="test",
+                resource_key=key,
+            )
+            with pytest.raises(RuntimeError, match="只读事务"):
+                await lock(reader, scope="test", resource_key=key)
+        assert await reader.scalar(text("SHOW transaction_read_only")) == "on"
+
+
+@pytest.mark.asyncio
+async def test_advisory_lock_savepoint_lifetime(postgres_engine: AsyncEngine) -> None:
+    """回滚保存点只释放其后取得的锁，正常退出保存点则保留到外层事务结束。"""
+    sessions = async_sessionmaker(postgres_engine)
+    async with sessions() as owner, sessions.begin() as contender:
+
+        async def contender_can_lock(key: str) -> bool:
+            return await try_acquire_transaction_lock(
+                contender,
+                scope="test",
+                resource_key=key,
+            )
+
+        async with owner.begin():
+            await acquire_transaction_lock(owner, scope="test", resource_key="outer")
+            async with owner.begin_nested() as savepoint:
+                await acquire_transaction_lock(
+                    owner,
+                    scope="test",
+                    resource_key="inner",
                 )
-        await owner.begin()
-        assert await dao.acquire(
-            session=owner, operation_scope="test", resource_key="one", wait=True
+                assert not await contender_can_lock("inner")
+                await savepoint.rollback()
+            assert await contender_can_lock("inner")
+            async with owner.begin_nested():
+                assert await try_acquire_transaction_lock(
+                    owner,
+                    scope="test",
+                    resource_key="kept",
+                )
+            assert not await contender_can_lock("outer")
+            assert not await contender_can_lock("kept")
+        assert await contender_can_lock("outer")
+        assert await contender_can_lock("kept")
+
+
+@pytest.mark.asyncio
+async def test_advisory_lock_wait_timeout_propagates(
+    postgres_engine: AsyncEngine,
+) -> None:
+    """WAIT 尊重事务本地超时。竞争方回滚后可重用会话，持有方仍然持锁。"""
+    sessions = async_sessionmaker(postgres_engine)
+    async with sessions() as owner, sessions() as contender, asyncio.timeout(10):
+        async with owner.begin():
+            await acquire_transaction_lock(owner, scope="test", resource_key="one")
+            with pytest.raises(DBAPIError) as error:
+                async with contender.begin():
+                    await contender.execute(text("SET LOCAL lock_timeout = '100ms'"))
+                    await acquire_transaction_lock(
+                        contender,
+                        scope="test",
+                        resource_key="one",
+                    )
+            assert getattr(error.value.orig, "sqlstate", None) == "55P03"
+            async with contender.begin():
+                assert not await try_acquire_transaction_lock(
+                    contender,
+                    scope="test",
+                    resource_key="one",
+                )
+        async with contender.begin():
+            assert await try_acquire_transaction_lock(
+                contender,
+                scope="test",
+                resource_key="one",
+            )
+
+
+@pytest.mark.asyncio
+async def test_advisory_lock_try_contention_keeps_transaction_usable(
+    postgres_engine: AsyncEngine,
+) -> None:
+    """无需迁移或建表，竞争失败保留调用方的事务和原有设置。"""
+    sessions = async_sessionmaker(postgres_engine)
+    async with sessions.begin() as owner, sessions.begin() as contender:
+        await acquire_transaction_lock(owner, scope="test", resource_key="one")
+        await contender.execute(text("SET LOCAL lock_timeout = '2s'"))
+        assert not await try_acquire_transaction_lock(
+            contender,
+            scope="test",
+            resource_key="one",
         )
-        await contender.begin()
-        try:
-            assert not await dao.acquire(
-                session=contender,
-                operation_scope="test",
+        assert await contender.scalar(text("SHOW lock_timeout")) == "2s"
+        assert await try_acquire_transaction_lock(
+            contender,
+            scope="other",
+            resource_key="one",
+        )
+        assert await try_acquire_transaction_lock(
+            contender,
+            scope="test",
+            resource_key="two",
+        )
+        assert not await try_acquire_transaction_lock(
+            owner,
+            scope="test",
+            resource_key="two",
+        )
+
+
+@pytest.mark.asyncio
+async def test_advisory_lock_waits_for_owner(postgres_engine: AsyncEngine) -> None:
+    """由 PostgreSQL 确认阻塞关系，再释放持有方，避免以调度延迟推断等待。"""
+    sessions = async_sessionmaker(postgres_engine)
+    async with sessions() as owner, sessions.begin() as contender:
+        async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+            async with owner.begin():
+                await acquire_transaction_lock(owner, scope="test", resource_key="one")
+                pid = await contender.scalar(text("SELECT pg_backend_pid()"))
+                waiter = group.create_task(
+                    acquire_transaction_lock(
+                        contender,
+                        scope="test",
+                        resource_key="one",
+                    )
+                )
+                while not await owner.scalar(
+                    text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"),
+                    {"pid": pid},
+                ):
+                    await asyncio.sleep(0.02)
+            await waiter
+        async with owner.begin():
+            assert not await try_acquire_transaction_lock(
+                owner,
+                scope="test",
                 resource_key="one",
-                wait=False,
             )
-            assert await contender.scalar(text("SELECT 1")) == 1
-            assert (
-                await contender.scalar(text("SELECT current_setting('lock_timeout')"))
-                == "0"
-            )
-            await owner.rollback()
-            assert await dao.acquire(
-                session=contender,
-                operation_scope="test",
-                resource_key="one",
-                wait=False,
-            )
-        finally:
-            await owner.rollback()
-            await contender.rollback()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("finish", ["commit", "rollback"])
 async def test_application_transaction_lock_releases_before_session_and_pool_close(
-    postgres_project: Path,
     postgres_engine: AsyncEngine,
     monkeypatch: pytest.MonkeyPatch,
     finish: str,
 ) -> None:
-    """验证现有事务锁归属；复用隔离容器，不创建新的运行时锁。"""
-    from app.dao.scoped_operation_lock import ScopedOperationLockDao
-    from app.models.scoped_operation_lock import ScopedOperationLock
-    from app.services.scoped_operation_lock import (
-        LockMode,
-        ScopedOperationLockService,
-    )
-
-    async with postgres_engine.begin() as conn:
-        await conn.run_sync(
-            ScopedOperationLock.metadata.tables[
-                ScopedOperationLock.__tablename__
-            ].create
-        )
+    """事务结束应立即释放咨询锁，无须等待 session 或连接池关闭。"""
     observer_engine = create_async_engine(postgres_engine.url)
     owner_sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
     contender_sessions = async_sessionmaker(observer_engine, expire_on_commit=False)
-    locks = ScopedOperationLockService(
-        dao=ScopedOperationLockDao(session_provider=owner_sessions),
-    )
     monkeypatch.setattr(database_module, "_engine", postgres_engine)
     monkeypatch.setattr(database_module, "_read_engine", None)
     monkeypatch.setattr(database_module, "_session_maker", owner_sessions)
@@ -632,28 +733,27 @@ async def test_application_transaction_lock_releases_before_session_and_pool_clo
     try:
         async with database_module.get_session() as owner:
             await owner.begin()
-            assert await locks.acquire_lock(
-                session=owner,
-                operation_scope="lifecycle",
+            await acquire_transaction_lock(
+                owner,
+                scope="lifecycle",
                 resource_key="one",
             )
             pid = await owner.scalar(text("SELECT pg_backend_pid()"))
             connection = await owner.connection()
-            raw = connection.sync_connection.connection.driver_connection
+            raw = (await connection.get_raw_connection()).driver_connection
+            assert raw is not None
             async with contender_sessions() as contender:
                 await contender.begin()
-                assert not await locks.acquire_lock(
-                    session=contender,
-                    operation_scope="lifecycle",
+                assert not await try_acquire_transaction_lock(
+                    contender,
+                    scope="lifecycle",
                     resource_key="one",
-                    mode=LockMode.TRY,
                 )
                 await getattr(owner, finish)()
-                assert await locks.acquire_lock(
-                    session=contender,
-                    operation_scope="lifecycle",
+                assert await try_acquire_transaction_lock(
+                    contender,
+                    scope="lifecycle",
                     resource_key="one",
-                    mode=LockMode.TRY,
                 )
                 await contender.rollback()
             events.append("transaction_lock_released")

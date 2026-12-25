@@ -75,7 +75,10 @@ def test_context_assembly_orders_chunks_and_merges_adjacent_windows():
     assert document.windows[0].chunk_ids == [101, 102]
     assert document.windows[1].chunk_ids == [104]
     assert document.chunk_ids == [101, 102, 104]
-    assert document.header == "[Document 1 | key=10 | title=RAG Guide | source=/docs/rag.md]"
+    assert (
+        document.header
+        == "[Document 1 | key=10 | title=RAG Guide | source=/docs/rag.md]"
+    )
     assert document.text.index("Chunk one") < document.text.index("Chunk two")
     assert document.text.index("Chunk two") < document.text.index("Chunk four")
     assert result.context_text == document.text
@@ -95,8 +98,22 @@ def test_context_assembly_can_emit_window_headers():
             _document(
                 doc_id=10,
                 chunks=[
-                    _chunk(chunk_id=101, text="Chunk one", chunk_index=1, doc_id=10, section="Intro", page=1),
-                    _chunk(chunk_id=102, text="Chunk two", chunk_index=2, doc_id=10, section="Intro", page=1),
+                    _chunk(
+                        chunk_id=101,
+                        text="Chunk one",
+                        chunk_index=1,
+                        doc_id=10,
+                        section="Intro",
+                        page=1,
+                    ),
+                    _chunk(
+                        chunk_id=102,
+                        text="Chunk two",
+                        chunk_index=2,
+                        doc_id=10,
+                        section="Intro",
+                        page=1,
+                    ),
                 ],
             )
         ]

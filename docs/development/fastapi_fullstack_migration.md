@@ -1,5 +1,7 @@
 # 从 agent-backend 迁移到 fastapi-fullstack
 
+> **适用状态**　当前实现。用于从 agent-backend 迁入本仓，旧路径仅供对照。
+
 后端工程根目录为 `backend/`，以下 Python 导入均相对该目录。项目更名后，已有环境应显式保留原运行身份。
 升级部署前先读[现有环境升级](../../README.md#现有环境升级)，再按[部署预检](../../README.md#docker-compose)核对镜像、清单和挂载。
 

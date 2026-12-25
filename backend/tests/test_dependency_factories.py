@@ -14,7 +14,7 @@ from app.core import AppException, errors
 from app.dao.user import new_user_dao
 from app.services.auth import AuthService, new_auth_service
 from app.services.user import new_user_service
-from tests.config.test_config import write_template
+from tests.support.config import write_template
 
 
 @pytest.mark.asyncio

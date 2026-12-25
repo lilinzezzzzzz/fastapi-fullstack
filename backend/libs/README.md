@@ -50,7 +50,7 @@ uv run --locked --all-extras --group dev python -m pytest -q tests/libs
 | embeddings | 协议无 | 选 OpenAI 实现时加 llm | `EmbedderProvider.is_valid`，选用实现后 `embed_text` 并关闭客户端 |
 | oss | 公共入口无，阿里云加 oss2，S3 加 boto3、botocore | 具体实现加 concurrency | `get_storage_class` 后本地签名，使用结束 `await storage.close()` |
 | identity_provider | 无 | 微信实现加 http_client | 构造 `ExternalIdentityProfile`，微信模拟查询后 `await provider.close()` |
-| database | SQLAlchemy[asyncio]，SQLite 加 aiosqlite，PostgreSQL 加 asyncpg | ids、request_context、utils.json 和 timer | `new_async_session_maker` 提交与回滚，退出会话后 `await engine.dispose()` |
+| database | SQLAlchemy[asyncio]，SQLite 加 aiosqlite，PostgreSQL 加 asyncpg | ids、request_context、utils.json 和 timer | 用 `new_async_session_maker` 创建会话工厂，调用方管理事务和 [PostgreSQL 咨询锁](../../docs/development/lock_selection_guide.md#业务级事务互斥)，退出会话后 `await engine.dispose()` |
 | logger | loguru | lazy_proxy、request_context、utils.timer | 独立进程调用 `init_logger`，退出时 `await log.complete()` 后 `log.remove()`。初始化和移除均影响进程级 Loguru 处理器 |
 | utils | json 用 orjson，string 仅用标准库，grpc 用 grpcio，middleware 用 starlette | grpc 另需 logger | `orjson_dumps` 与 `orjson_loads` 往返，timer 和 float 仅用标准库 |
 | concurrency | anyio | 任务管理器另需 logger | `anyio_run_in_thread` 返回结果。使用管理器时先初始化日志，结束时 `await manager.shutdown()` |

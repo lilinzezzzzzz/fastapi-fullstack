@@ -27,10 +27,12 @@ FastAPI 后端脚手架、Python 基础库和应用示例。后端工程集中�
 ```bash
 make install     # 按锁文件同步全部 extras 和 dev 组
 make test        # 全量非集成测试
-make check       # Ruff 规则、Ruff 格式、mypy，遇错停止
+make typecheck   # Pyright 检查后端和测试基础设施，排除 test_*.py
+make check       # Ruff 规则、Ruff 格式、Pyright，遇错停止
 ```
 
-用 `make -k check` 一次查看三项结果。`make lint-fix` 和 `make format` 会修改源码，需单独执行。
+Ruff 的规则检查和格式化覆盖测试用例。用 `make -k check` 一次查看三项结果。
+`make lint-fix` 和 `make format` 会修改源码，需单独执行。
 测试筛选和最小依赖环境见[后端测试与质量检查](backend/README.md#测试与质量检查)。
 
 不用 Make 时，可从仓库根使用 `./scripts/backend` 转发 uv 命令，或进入 `backend/` 执行相同的 uv 命令。两者使用

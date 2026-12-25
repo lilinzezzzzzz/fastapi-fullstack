@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.config import write_template
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -20,8 +22,6 @@ def test_settings_reset_then_core_routes(
     preload_auth: bool,
 ) -> None:
     project = tmp_path / "project"
-    from tests.config.test_config import write_template
-
     write_template(project, PROJECT_ROOT)
     (tmp_path / ".env").write_text("APP_ENV=dev")
     (project / "configs/app.test.toml").write_text("debug='invalid'")

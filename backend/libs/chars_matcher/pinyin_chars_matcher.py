@@ -101,7 +101,7 @@ class _BestEffortLruCache(Generic[_CacheKeyT, _CacheValueT]):
             self._items.move_to_end(key)
             if len(self._items) > self._max_size:
                 self._items.popitem(last=False)
-        except (KeyError, RuntimeError):
+        except KeyError, RuntimeError:
             return
 
 
@@ -342,10 +342,7 @@ class PinyinCharsMatcher:
         for key, texts in mapping.items():
             for text in texts:
                 reverse_index.setdefault(text, []).append(key)
-        return {
-            text: tuple(pinyin_keys)
-            for text, pinyin_keys in reverse_index.items()
-        }
+        return {text: tuple(pinyin_keys) for text, pinyin_keys in reverse_index.items()}
 
     @classmethod
     def normalize_pinyin_token(cls, token: str) -> str:
@@ -439,8 +436,7 @@ class PinyinCharsMatcher:
             return cached_key
 
         normalized_key = "".join(
-            self.normalize_pinyin_token(token)
-            for token in lazy_pinyin(text)
+            self.normalize_pinyin_token(token) for token in lazy_pinyin(text)
         )
         self._canonical_pinyin_cache.set(
             text,
@@ -513,7 +509,8 @@ class PinyinCharsMatcher:
 
         # 1. 从当前 char_type 索引查找
         indexed_keys = self._get_resources(char_type).text_to_pinyin_keys.get(
-            normalized_text, (),
+            normalized_text,
+            (),
         )
         if indexed_keys:
             if char_type == "surname" and len(normalized_text) == 2:

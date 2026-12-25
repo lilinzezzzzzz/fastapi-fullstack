@@ -66,7 +66,9 @@ def _enhanced_default_handler(obj: Any) -> Any:
     raise TypeError(f"Type {type(obj)} is not JSON serializable")
 
 
-def orjson_dumps_bytes(obj: Any, *, default: Any = None, option: int | None = None) -> bytes:
+def orjson_dumps_bytes(
+    obj: Any, *, default: Any = None, option: int | None = None
+) -> bytes:
     """
     高性能 JSON 序列化（直接返回 bytes）。
 

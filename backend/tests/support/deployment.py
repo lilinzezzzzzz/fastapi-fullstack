@@ -14,7 +14,7 @@ import pytest
 
 from entrypoints import deploy
 from libs.config_loader.fixed import ConfigurationError
-from tests.config.test_config import write_template
+from tests.support.config import write_template
 
 
 def temporary_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:

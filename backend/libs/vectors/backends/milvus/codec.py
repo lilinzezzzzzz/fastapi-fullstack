@@ -28,7 +28,9 @@ def record_to_row(*, spec: CollectionSpec, record: VectorRecord) -> dict[str, An
 
 
 def row_to_record(*, spec: CollectionSpec, row: dict[str, Any]) -> VectorRecord:
-    metadata = {field.name: row[field.name] for field in spec.scalar_fields if field.name in row}
+    metadata = {
+        field.name: row[field.name] for field in spec.scalar_fields if field.name in row
+    }
     payload = {}
     if spec.payload_field:
         payload_value = row.get(spec.payload_field)
@@ -57,7 +59,11 @@ def hit_to_search_hit(
     return SearchHit(
         id=coerce_id_value(hit.get("id", row.get(spec.id_field))),
         text=row.get(spec.text_field),
-        metadata={field.name: row[field.name] for field in spec.scalar_fields if field.name in row},
+        metadata={
+            field.name: row[field.name]
+            for field in spec.scalar_fields
+            if field.name in row
+        },
         payload=extract_payload(spec=spec, row=row),
         retrieval_mode=retrieval_mode,
         relevance_score=(
@@ -77,7 +83,11 @@ def extract_entity_row(*, spec: CollectionSpec, hit: dict[str, Any]) -> dict[str
     if isinstance(entity, dict):
         return dict(entity)
 
-    row = {key: value for key, value in hit.items() if key not in {"id", "distance", "score", "entity"}}
+    row = {
+        key: value
+        for key, value in hit.items()
+        if key not in {"id", "distance", "score", "entity"}
+    }
     if spec.id_field not in row and "id" in hit:
         row[spec.id_field] = hit["id"]
     return row

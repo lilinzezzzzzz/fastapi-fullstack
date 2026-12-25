@@ -190,7 +190,9 @@ class CharsMatcher:
 
         # 单字姓：shape + pinyin 合并匹配
         if len(normalized_text) == 1:
-            pinyin_candidates = self._pinyin_chars_matcher.match_surname_chars_by_text(normalized_text)
+            pinyin_candidates = self._pinyin_chars_matcher.match_surname_chars_by_text(
+                normalized_text
+            )
             return self._match_single_char_with_shape_boost(
                 normalized_text,
                 pinyin_candidates=pinyin_candidates,

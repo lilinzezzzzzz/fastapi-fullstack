@@ -16,7 +16,9 @@ from libs.vectors.errors import CollectionSchemaMismatchError
 
 def require_milvus_spec(*, spec: CollectionSpec) -> MilvusCollectionSpec:
     if not isinstance(spec, MilvusCollectionSpec):
-        raise TypeError(f"Milvus backend 需要 MilvusCollectionSpec，实际收到: {type(spec).__name__}")
+        raise TypeError(
+            f"Milvus backend 需要 MilvusCollectionSpec，实际收到: {type(spec).__name__}"
+        )
     return spec
 
 
@@ -33,7 +35,9 @@ def validate_collection_description(
 
     raw_fields: object = description.get("fields")
     if not isinstance(raw_fields, list):
-        raise CollectionSchemaMismatchError(f"Milvus collection 缺少 fields 描述: collection={spec.name}")
+        raise CollectionSchemaMismatchError(
+            f"Milvus collection 缺少 fields 描述: collection={spec.name}"
+        )
 
     field_map: dict[str, dict[str, Any]] = {}
     for field in raw_fields:
@@ -114,14 +118,18 @@ def validate_collection_description(
         )
 
         text_params = text_field.get("params")
-        if not isinstance(text_params, dict) or not text_params.get("enable_analyzer", False):
+        if not isinstance(text_params, dict) or not text_params.get(
+            "enable_analyzer", False
+        ):
             raise CollectionSchemaMismatchError(
                 f"Milvus full-text 字段未启用 analyzer: collection={spec.name}, field={spec.text_field}"
             )
 
         raw_functions: object = description.get("functions")
         if not isinstance(raw_functions, list):
-            raise CollectionSchemaMismatchError(f"Milvus collection 缺少 functions 描述: collection={spec.name}")
+            raise CollectionSchemaMismatchError(
+                f"Milvus collection 缺少 functions 描述: collection={spec.name}"
+            )
         function_exists = any(
             isinstance(function, dict)
             and _matches_data_type(function.get("type"), FunctionType.BM25)
@@ -223,12 +231,18 @@ def build_index_params(*, client: MilvusClient, spec: CollectionSpec):
 
     if spec.full_text_search.enabled:
         sparse_index_config = spec.full_text_search.index_config
-        sparse_index_type = str(sparse_index_config.index_type or MilvusSparseIndexType.SPARSE_INVERTED_INDEX).upper()
+        sparse_index_type = str(
+            sparse_index_config.index_type
+            or MilvusSparseIndexType.SPARSE_INVERTED_INDEX
+        ).upper()
         if sparse_index_type not in {index.value for index in MilvusSparseIndexType}:
-            raise ValueError(f"Milvus backend 不支持的 sparse index_type: {sparse_index_type}")
+            raise ValueError(
+                f"Milvus backend 不支持的 sparse index_type: {sparse_index_type}"
+            )
         index_params.add_index(
             field_name=spec.full_text_search.sparse_vector_field,
-            index_name=sparse_index_config.index_name or f"idx_{spec.full_text_search.sparse_vector_field}",
+            index_name=sparse_index_config.index_name
+            or f"idx_{spec.full_text_search.sparse_vector_field}",
             index_type=sparse_index_type,
             metric_type=sparse_index_config.metric_type or "BM25",
             params=sparse_index_config.build_params(),

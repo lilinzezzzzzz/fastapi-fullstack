@@ -19,7 +19,11 @@ class RequestResult:
 
     @property
     def success(self) -> bool:
-        return self.error is None and self.status_code is not None and 200 <= self.status_code < 300
+        return (
+            self.error is None
+            and self.status_code is not None
+            and 200 <= self.status_code < 300
+        )
 
     def json(self) -> Any:
         if self._json is not None:
@@ -150,7 +154,9 @@ class AsyncHttpClient:
 
             err_msg = self._get_error_message(response) if response.is_error else None
 
-            return RequestResult(status_code=response.status_code, response=response, error=err_msg)
+            return RequestResult(
+                status_code=response.status_code, response=response, error=err_msg
+            )
 
         except httpx2.HTTPStatusError as exc:
             return RequestResult(
@@ -161,7 +167,9 @@ class AsyncHttpClient:
         except httpx2.RequestError as exc:
             return RequestResult(status_code=0, error=f"RequestError, error={exc}")
         except Exception as exc:
-            return RequestResult(status_code=500, error=f"Unexpected Error, error={exc}")
+            return RequestResult(
+                status_code=500, error=f"Unexpected Error, error={exc}"
+            )
 
     async def get(self, url: str, **kwargs) -> RequestResult:
         return await self._request("GET", url, **kwargs)
@@ -215,7 +223,9 @@ class AsyncHttpClient:
 
                 cost = time.perf_counter() - start_time
                 size_mb = downloaded / (1024 * 1024)
-                logger.info(f"Download complete: {save_path} | size={size_mb:.2f}MB | cost={cost:.2f}s")
+                logger.info(
+                    f"Download complete: {save_path} | size={size_mb:.2f}MB | cost={cost:.2f}s"
+                )
                 return True, ""
 
         except Exception as exc:

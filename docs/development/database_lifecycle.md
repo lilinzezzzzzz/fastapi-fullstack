@@ -1,5 +1,7 @@
 # 数据库连接生命周期与事务锁归属
 
+> **适用状态**　当前实现。适用于本仓数据库连接池、会话和事务管理。
+
 数据库的 engine 和 session maker 由 [Infra 连接入口](../../backend/app/infra/database/connection.py) 管理。
 [公共工厂](../../backend/libs/database/session.py) 只构造资源，生命周期由调用方负责。
 本模块不额外创建 runtime、操作租约或驱动句柄追踪，也不装饰 SQLAlchemy dialect 方法。
@@ -53,17 +55,17 @@ SQL 执行／flush 错误直接传播；SQLAlchemy 可能将事务置为失败�
 
 ## 实际操作锁的归属
 
-本仓库的 [ScopedOperationLockService](../../backend/app/services/scoped_operation_lock.py) 使用
-`scoped_operation_locks` 身份行上的 PostgreSQL `SELECT ... FOR UPDATE` 实现业务互斥。
-锁属于调用方的 session 和事务，在 commit/rollback 时由 PostgreSQL 自动释放；未显式结束的事务会随
-session 关闭而回滚。连接池的 `dispose()` 不承担业务锁释放职责，不能为等待池关闭而延长业务事务。
-该表不在默认迁移中，启用和验证步骤见[数据库悲观锁](lock_selection_guide.md#数据库悲观锁)。
+调用方用主库 `session.begin()` 或 `dao.transaction()` 显式开启可写事务。
+[事务级咨询锁](lock_selection_guide.md#业务级事务互斥)和业务行锁都由 PostgreSQL 在外层事务提交或回滚时释放。
+业务读写应使用持锁的同一个 session，避免跨外部调用持锁。API lifespan 只管理连接资源。
 
-API lifespan 只管理连接资源。业务事务负责释放操作锁。
+`session.begin_nested()` 管理保存点。回滚到保存点会释放在该保存点之后新取得的锁，
+之前持有的锁继续生效。正常退出嵌套事务只释放保存点，期间取得的锁仍由外层事务持有。
+直接调用 `begin_nested()` 时，若 SQLAlchemy 自动开启了外层事务，调用方仍须负责结束它。
 
 ## 关闭顺序与责任
 
-1. 生命周期所有者先结束自己管理的业务工作。事务提交或回滚，释放业务行锁。
+1. 生命周期所有者先结束自己管理的业务工作。事务提交或回滚，释放行锁和事务级咨询锁。
 2. 等待 session 关闭、连接归还。`get_session()` / `get_read_session()` 保留调用方控制事务的行为，
    成功路径不自动提交；未配置只读副本时回退主库。
 3. 所有者调用并等待 `close_async_db()`，分别尝试只读池与主库的 `await engine.dispose()`。
@@ -96,8 +98,11 @@ uv run --no-sync --group dev pytest tests/lifecycle tests/infra/test_sqlite_data
 仅在获准的本机 Docker 环境中运行，提前准备 `postgres:17` 镜像；夹具不连接工作区已有数据库。
 
 ```bash
-uv run --no-sync --group dev pytest tests/orm/test_migrations_integration.py::test_application_transaction_lock_releases_before_session_and_pool_close --run-postgresql-migrations -q
+uv run --no-sync --group dev pytest tests/orm/test_migrations_integration.py -k lock --run-postgresql-migrations -q
 ```
 
-该测试验证 commit/rollback 后竞争事务能获取真实业务锁，然后确认 session 关闭、池 dispose 和对应
-PostgreSQL 后端 PID 消失。它不将业务行锁描述成运行时锁，也不代表主从切换或任意驱动故障的恢复验收。
+这些测试使用独立连接验证同键竞争、不同键独立获取、拒绝驱动自动提交和只读事务。
+只读用例在同一测试库执行 `SET TRANSACTION READ ONLY`，分别覆盖空闲键和已占用键。
+超时用例用 `SET LOCAL lock_timeout = '100ms'` 触发 WAIT 超时，验证错误码、竞争方回滚后的会话复用和持有方的锁状态。
+保存点用例分别验证回滚与正常退出后的锁归属。生命周期用例确认事务提交或回滚后立即释放锁，
+再检查 session 关闭、池 dispose 和对应 PostgreSQL 后端 PID 消失。

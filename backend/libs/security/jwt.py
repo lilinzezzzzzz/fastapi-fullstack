@@ -29,7 +29,7 @@ class JWTHandler:
         except jwt.ExpiredSignatureError:
             logger.warning("Token verification failed: token expired")
             return None, False
-        except (jwt.InvalidTokenError, ValueError, TypeError, AttributeError):
+        except jwt.InvalidTokenError, ValueError, TypeError, AttributeError:
             logger.warning("Token verification failed: invalid token")
             return None, False
 

@@ -1,7 +1,9 @@
 from decimal import Decimal
 
 
-def is_safe_float_range(value: Decimal, max_abs_value: float = 1e15, max_decimal_places: int = 6) -> bool:
+def is_safe_float_range(
+    value: Decimal, max_abs_value: float = 1e15, max_decimal_places: int = 6
+) -> bool:
     """
     判断 Decimal 值是否在安全的浮点数范围内。
 

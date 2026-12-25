@@ -18,7 +18,6 @@ class RedisOperationError(Exception):
     """Redis 操作异常"""
 
 
-
 def handle_redis_exception(func):
     """
     装饰器：统一处理 Redis 操作的异常捕获和日志记录
@@ -32,7 +31,9 @@ def handle_redis_exception(func):
             # 已经是 RedisOperationError，直接抛出避免重复包装
             raise
         except Exception as e:
-            raise RedisOperationError(f"Redis error in '{func.__name__}': {e!r} | args: {args}") from e
+            raise RedisOperationError(
+                f"Redis error in '{func.__name__}': {e!r} | args: {args}"
+            ) from e
 
     return wrapper
 
@@ -78,7 +79,9 @@ class RedisClient:
         try:
             return orjson_loads(value)
         except json.JSONDecodeError as e:
-            raise RedisOperationError(f"Failed to decode dict from key '{key}': {e}") from e
+            raise RedisOperationError(
+                f"Failed to decode dict from key '{key}': {e}"
+            ) from e
 
     @handle_redis_exception
     async def set_list(self, key: str, value: list, ex: int | None = None) -> bool:
@@ -95,7 +98,9 @@ class RedisClient:
         try:
             return orjson_loads(value)
         except json.JSONDecodeError as e:
-            raise RedisOperationError(f"Failed to decode list from key '{key}': {e}") from e
+            raise RedisOperationError(
+                f"Failed to decode list from key '{key}': {e}"
+            ) from e
 
     @handle_redis_exception
     async def delete_key(self, key: str) -> int:
@@ -138,7 +143,9 @@ class RedisClient:
             return value.decode() if isinstance(value, bytes) else value
 
     @handle_redis_exception
-    async def push_to_list(self, name: str, value: Any, direction: str = "right") -> int:
+    async def push_to_list(
+        self, name: str, value: Any, direction: str = "right"
+    ) -> int:
         """
         向列表添加元素。
         direction: 'left' 从左侧插入，'right' 从右侧插入（默认）
@@ -234,7 +241,9 @@ class RedisClient:
             while (time.perf_counter() - start_time) < timeout_seconds:
                 async with self.session_provider() as redis:
                     # 使用 Redis 原生 SET NX PX 命令，比 Lua 脚本更简洁高效
-                    acquired = await redis.set(lock_key, identifier, nx=True, px=expire_ms)
+                    acquired = await redis.set(
+                        lock_key, identifier, nx=True, px=expire_ms
+                    )
 
                 if acquired:
                     return identifier
@@ -243,7 +252,9 @@ class RedisClient:
         except Exception as e:
             raise RedisOperationError(f"Error acquiring lock {lock_key}: {e}") from e
 
-        raise RedisOperationError(f"Timeout acquiring lock {lock_key}, timeout_ms: {timeout_ms}")
+        raise RedisOperationError(
+            f"Timeout acquiring lock {lock_key}, timeout_ms: {timeout_ms}"
+        )
 
     @handle_redis_exception
     async def batch_delete_keys(self, keys: list[str]) -> int:

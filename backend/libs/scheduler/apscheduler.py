@@ -49,9 +49,7 @@ class ApsSchedulerManager:
 
         # 2. 初始化调度器
         self._scheduler = AsyncIOScheduler(
-            timezone=timezone,
-            job_defaults=job_defaults,
-            **(extra_config or {})
+            timezone=timezone, job_defaults=job_defaults, **(extra_config or {})
         )
 
         # 3. 记录自定义的全局默认值 (APScheduler job_defaults 不支持全局 jitter，需手动处理)
@@ -68,7 +66,9 @@ class ApsSchedulerManager:
         if self._started:
             return
 
-        logger.info(f"Starting APScheduler... (Pending jobs: {len(self._pending_jobs)})")
+        logger.info(
+            f"Starting APScheduler... (Pending jobs: {len(self._pending_jobs)})"
+        )
 
         # 1. 先启动调度器
         try:
@@ -111,10 +111,14 @@ class ApsSchedulerManager:
             kwargs["jitter"] = self._default_jitter
 
         job = self._scheduler.add_job(func, *args, **kwargs)
-        logger.info(f"Job added: id={job.id} trigger={job.trigger} next_run={job.next_run_time}")
+        logger.info(
+            f"Job added: id={job.id} trigger={job.trigger} next_run={job.next_run_time}"
+        )
         return job
 
-    def _register_job(self, func: Callable[..., Any], trigger: Any = None, **kwargs: Any) -> str:
+    def _register_job(
+        self, func: Callable[..., Any], trigger: Any = None, **kwargs: Any
+    ) -> str:
         """
         通用注册方法 (add_job 的封装)。
         如果 Scheduler 未启动，先加入队列；否则立即添加。
@@ -141,7 +145,7 @@ class ApsSchedulerManager:
         *,
         job_id: str | None = None,
         replace_existing: bool = True,
-        **cron_args: Any
+        **cron_args: Any,
     ) -> str:
         """
         注册 Cron 任务 (类 Linux Crontab)。
@@ -152,7 +156,7 @@ class ApsSchedulerManager:
             func,
             trigger=trigger,
             id=job_id or func.__name__,
-            replace_existing=replace_existing
+            replace_existing=replace_existing,
         )
 
     def register_interval(
@@ -165,19 +169,21 @@ class ApsSchedulerManager:
         minutes: int = 0,
         hours: int = 0,
         days: int = 0,
-        **job_options: Any
+        **job_options: Any,
     ) -> str:
         """
         注册间隔任务。
         用法: register_interval(my_func, seconds=30)
         """
-        trigger = IntervalTrigger(days=days, hours=hours, minutes=minutes, seconds=seconds)
+        trigger = IntervalTrigger(
+            days=days, hours=hours, minutes=minutes, seconds=seconds
+        )
         return self._register_job(
             func,
             trigger=trigger,
             id=job_id or func.__name__,
             replace_existing=replace_existing,
-            **job_options
+            **job_options,
         )
 
     def register_date(
@@ -187,7 +193,7 @@ class ApsSchedulerManager:
         *,
         job_id: str | None = None,
         replace_existing: bool = True,
-        **job_options: Any
+        **job_options: Any,
     ) -> str:
         """
         注册一次性任务。
@@ -199,7 +205,7 @@ class ApsSchedulerManager:
             trigger=trigger,
             id=job_id or func.__name__,
             replace_existing=replace_existing,
-            **job_options
+            **job_options,
         )
 
     # ------------------------- 管理与查询 -------------------------
@@ -221,7 +227,9 @@ class ApsSchedulerManager:
             self._scheduler.remove_job(job_id)
             logger.info(f"Removed job: id={job_id}")
         except Exception as e:
-            logger.warning(f"Attempted to remove non-existent job: {job_id}, error: {e}")
+            logger.warning(
+                f"Attempted to remove non-existent job: {job_id}, error: {e}"
+            )
 
     def pause_job(self, job_id: str) -> None:
         self._scheduler.pause_job(job_id)
@@ -235,6 +243,7 @@ class ApsSchedulerManager:
         """修改运行中任务的属性"""
         self._scheduler.modify_job(job_id, **changes)
         logger.info(f"Modified job: id={job_id}, changes={changes}")
+
 
 # ------------------------- 用法示例 -------------------------
 # from datetime import datetime, timedelta

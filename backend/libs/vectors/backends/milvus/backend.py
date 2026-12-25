@@ -128,7 +128,9 @@ class MilvusBackend(BaseVectorBackend):
 
         return await anyio_run_in_thread(_run_operation)
 
-    async def _call_client_method(self, method_name: str, /, **kwargs: object) -> object:
+    async def _call_client_method(
+        self, method_name: str, /, **kwargs: object
+    ) -> object:
         # SDK 构造时的 timeout 不会自动成为后续 RPC 的默认超时。
         if self._timeout is not None:
             kwargs.setdefault("timeout", self._timeout)
@@ -538,7 +540,9 @@ class MilvusBackend(BaseVectorBackend):
             params = request_params if request_has_params else default_params
         final_search_params["params"] = params
 
-        self._set_default_hnsw_ef(spec=spec, search_params=final_search_params, limit=limit)
+        self._set_default_hnsw_ef(
+            spec=spec, search_params=final_search_params, limit=limit
+        )
         return final_search_params
 
     def _set_default_hnsw_ef(
@@ -550,7 +554,11 @@ class MilvusBackend(BaseVectorBackend):
     ) -> None:
         index_type = str(spec.index_config.index_type).upper()
         params = search_params.get("params")
-        if index_type != MilvusDenseIndexType.HNSW.value or not isinstance(params, dict) or "ef" in params:
+        if (
+            index_type != MilvusDenseIndexType.HNSW.value
+            or not isinstance(params, dict)
+            or "ef" in params
+        ):
             return
         params["ef"] = max(DEFAULT_HNSW_SEARCH_EF, limit)
 
@@ -620,7 +628,9 @@ class MilvusBackend(BaseVectorBackend):
                 name=RetrievalMode.DENSE.value,
                 anns_field=spec.vector_field,
                 data=[request.vector],
-                search_params=self._build_search_params(spec=spec, request=request, limit=candidate_limit),
+                search_params=self._build_search_params(
+                    spec=spec, request=request, limit=candidate_limit
+                ),
                 limit=candidate_limit,
             ),
             SearchBranchPlan(

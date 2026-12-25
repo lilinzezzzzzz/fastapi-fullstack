@@ -1,5 +1,7 @@
 # fastapi-fullstack 的 uv 工作流
 
+> **适用状态**　当前实现。适用于 backend 下的 uv 工程和仓库根目录的开发命令。
+
 Python 工程位于 `backend/`。从仓库根执行 `./scripts/backend <参数>` 等同于进入 `backend/` 后执行
 `uv <参数>`。下文命令默认在 `backend/` 执行。运行核心无需安装 Node.js。
 
@@ -34,7 +36,7 @@ uv run --no-sync python -m pytest -m "not integration"
 
 | 目的 | 同步命令 | 选择范围 |
 | --- | --- | --- |
-| 核心开发 | `uv sync --locked --group dev` | 核心与测试、格式和类型检查工具 |
+| 核心开发 | `uv sync --locked --group dev` | 核心与测试工具、Ruff、Pyright |
 | 模型和向量组件 | `uv sync --locked --extra ai` | 核心加 `llm` 与 `vector` |
 | 队列与调度组件 | `uv sync --locked --extra celery` | 核心加 Celery 客户端与调度依赖 |
 | 字符匹配 | `uv sync --locked --extra chars` | 使用预生成字典 |
@@ -69,12 +71,15 @@ uv run --no-sync python tests/check_install.py ai
 ```bash
 uv sync --locked --all-extras --group dev
 uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync pyright
 uv run --no-sync python -m pytest -m "not integration"
 ```
 
 单独执行完整非集成测试的等价命令为
 `uv run --locked --all-extras --group dev python -m pytest -m "not integration"`。
-格式、类型和外部服务测试的范围及前置条件见[测试与质量检查](../../backend/README.md#测试与质量检查)。
+Ruff 检查和格式化包含测试用例，Pyright 排除 `test_*.py` 并保留测试基础设施。
+具体范围和外部服务测试的前置条件见[测试与质量检查](../../backend/README.md#测试与质量检查)。
 
 ## 更新依赖与排查
 

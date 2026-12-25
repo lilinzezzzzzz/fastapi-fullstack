@@ -7,7 +7,12 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 from pymilvus import RRFRanker, WeightedRanker
 
-from libs.vectors.backends.base import CollectionSpec, EmptyIndexParams, IndexConfig, IndexParams
+from libs.vectors.backends.base import (
+    CollectionSpec,
+    EmptyIndexParams,
+    IndexConfig,
+    IndexParams,
+)
 from libs.vectors.contracts import RetrievalMode
 
 MILVUS_HOST = "localhost"
@@ -96,8 +101,12 @@ type MilvusIndexConfig = Annotated[
 
 
 class MilvusSparseInvertedIndexConfig(IndexConfig, extra="forbid"):
-    index_type: Literal[MilvusSparseIndexType.SPARSE_INVERTED_INDEX] = MilvusSparseIndexType.SPARSE_INVERTED_INDEX
-    params: MilvusSparseInvertedIndexParams = Field(default_factory=MilvusSparseInvertedIndexParams)
+    index_type: Literal[MilvusSparseIndexType.SPARSE_INVERTED_INDEX] = (
+        MilvusSparseIndexType.SPARSE_INVERTED_INDEX
+    )
+    params: MilvusSparseInvertedIndexParams = Field(
+        default_factory=MilvusSparseInvertedIndexParams
+    )
 
 
 type MilvusSparseIndexConfig = Annotated[
@@ -114,7 +123,9 @@ class FullTextSearchSpec(BaseModel, extra="forbid"):
     function_name: str = Field(default="text_bm25_emb", min_length=1)
     analyzer_params: dict[str, object] = Field(default_factory=dict)
     function_params: dict[str, object] = Field(default_factory=dict)
-    index_config: MilvusSparseIndexConfig = Field(default_factory=MilvusSparseInvertedIndexConfig)
+    index_config: MilvusSparseIndexConfig = Field(
+        default_factory=MilvusSparseInvertedIndexConfig
+    )
     description: str = ""
 
 

@@ -214,7 +214,9 @@ class DocumentContextAssembler:
         if result is not None and documents is not None:
             raise ValueError("assemble 只能提供 result 或 documents 之一")
 
-        source_documents = list(result.documents if result is not None else documents or [])
+        source_documents = list(
+            result.documents if result is not None else documents or []
+        )
         input_document_count = len(source_documents)
         input_chunk_count = sum(len(document.chunks) for document in source_documents)
 
@@ -256,9 +258,15 @@ class DocumentContextAssembler:
                 input_document_count=input_document_count,
                 returned_document_count=len(assembled_documents),
                 input_chunk_count=input_chunk_count,
-                returned_chunk_count=sum(len(document.chunk_ids) for document in assembled_documents),
-                window_count=sum(len(document.windows) for document in assembled_documents),
-                truncated_document_count=sum(1 for document in assembled_documents if document.truncated),
+                returned_chunk_count=sum(
+                    len(document.chunk_ids) for document in assembled_documents
+                ),
+                window_count=sum(
+                    len(document.windows) for document in assembled_documents
+                ),
+                truncated_document_count=sum(
+                    1 for document in assembled_documents if document.truncated
+                ),
                 truncated_window_count=sum(
                     1
                     for document in assembled_documents
@@ -276,9 +284,15 @@ class DocumentContextAssembler:
         char_budget: int | None,
     ) -> AssembledDocumentContext | None:
         windows = self._build_windows(document=document)
-        title = self._coerce_text(self._resolve_document_value(document=document, field_paths=self._config.header.title_fields))
+        title = self._coerce_text(
+            self._resolve_document_value(
+                document=document, field_paths=self._config.header.title_fields
+            )
+        )
         source = self._coerce_text(
-            self._resolve_document_value(document=document, field_paths=self._config.header.source_fields)
+            self._resolve_document_value(
+                document=document, field_paths=self._config.header.source_fields
+            )
         )
         header = self._build_document_header(
             document=document,
@@ -307,14 +321,18 @@ class DocumentContextAssembler:
             retrieval_mode=document.retrieval_mode,
             relevance_score=document.relevance_score,
             raw_score=document.raw_score,
-            chunk_ids=[chunk.chunk_id for window in selected_windows for chunk in window.chunks],
+            chunk_ids=[
+                chunk.chunk_id for window in selected_windows for chunk in window.chunks
+            ],
             windows=selected_windows,
             metadata=dict(document.metadata),
             payload=dict(document.payload),
             truncated=truncated,
         )
 
-    def _build_windows(self, *, document: CollapsedSearchHit) -> list[AssembledContextWindow]:
+    def _build_windows(
+        self, *, document: CollapsedSearchHit
+    ) -> list[AssembledContextWindow]:
         ordered_chunks = self._resolve_chunks(document=document)
         if not ordered_chunks:
             return []
@@ -327,7 +345,9 @@ class DocumentContextAssembler:
                 current_window = [chunk]
                 continue
             previous = current_window[-1]
-            if self._should_merge_chunks(previous=previous, current=chunk, current_window=current_window):
+            if self._should_merge_chunks(
+                previous=previous, current=chunk, current_window=current_window
+            ):
                 current_window.append(chunk)
                 continue
             windows.append(current_window)
@@ -350,17 +370,28 @@ class DocumentContextAssembler:
                 for chunk in grouped_chunks
             ]
             section = self._coerce_text(
-                self._resolve_window_value(chunks=grouped_chunks, field_paths=self._config.header.section_fields)
+                self._resolve_window_value(
+                    chunks=grouped_chunks,
+                    field_paths=self._config.header.section_fields,
+                )
             )
-            page = self._resolve_window_value(chunks=grouped_chunks, field_paths=self._config.header.page_fields)
+            page = self._resolve_window_value(
+                chunks=grouped_chunks, field_paths=self._config.header.page_fields
+            )
             header = self._build_window_header(
                 window_index=window_index,
                 chunk_ids=[chunk.hit.id for chunk in grouped_chunks],
                 section=section,
                 page=page,
             )
-            body = self._config.window.chunk_separator.join(chunk.normalized_text for chunk in grouped_chunks)
-            text = body if header is None else f"{header}{self._config.header_body_separator}{body}"
+            body = self._config.window.chunk_separator.join(
+                chunk.normalized_text for chunk in grouped_chunks
+            )
+            text = (
+                body
+                if header is None
+                else f"{header}{self._config.header_body_separator}{body}"
+            )
             assembled_windows.append(
                 AssembledContextWindow(
                     window_index=window_index,
@@ -384,7 +415,11 @@ class DocumentContextAssembler:
         if char_budget is not None and char_budget <= 0:
             return "", [], False
 
-        if header is not None and char_budget is not None and len(header) >= char_budget:
+        if (
+            header is not None
+            and char_budget is not None
+            and len(header) >= char_budget
+        ):
             return self._truncate_text(header, char_budget), [], True
 
         text_parts: list[str] = []
@@ -400,7 +435,9 @@ class DocumentContextAssembler:
             separator = (
                 self._config.header_body_separator
                 if text_parts and len(selected_windows) == 0 and header is not None
-                else self._config.window.window_separator if text_parts else ""
+                else self._config.window.window_separator
+                if text_parts
+                else ""
             )
             candidate_length = current_length + len(separator) + len(window.text)
             if char_budget is None or candidate_length <= char_budget:
@@ -417,7 +454,11 @@ class DocumentContextAssembler:
             truncated_text = self._truncate_text(window.text, remaining)
             if truncated_text:
                 text_parts.append(f"{separator}{truncated_text}")
-                selected_windows.append(window.model_copy(update={"text": truncated_text, "truncated": True}))
+                selected_windows.append(
+                    window.model_copy(
+                        update={"text": truncated_text, "truncated": True}
+                    )
+                )
             truncated = True
             break
 
@@ -430,7 +471,9 @@ class DocumentContextAssembler:
             if self._config.drop_empty_chunks and not text:
                 continue
             order_field, order_value = self._resolve_order_value(hit=hit)
-            sort_group, sort_value = self._build_sort_key(order_field=order_field, order_value=order_value)
+            sort_group, sort_value = self._build_sort_key(
+                order_field=order_field, order_value=order_value
+            )
             resolved_chunks.append(
                 _ResolvedChunk(
                     hit=hit,
@@ -447,7 +490,9 @@ class DocumentContextAssembler:
             key=lambda item: (item.sort_group, item.sort_value, item.original_index),
         )
 
-    def _resolve_order_value(self, *, hit: SearchHit) -> tuple[str | None, ScalarValue | None]:
+    def _resolve_order_value(
+        self, *, hit: SearchHit
+    ) -> tuple[str | None, ScalarValue | None]:
         for field_path in self._config.window.order_fields:
             value = self._resolve_value(target=hit, field_path=field_path)
             if isinstance(value, (str, int, float, bool)):
@@ -490,16 +535,23 @@ class DocumentContextAssembler:
             return False
         if not self._supports_adjacency(previous.order_field):
             return False
-        if not isinstance(previous.order_value, (int, float)) or isinstance(previous.order_value, bool):
+        if not isinstance(previous.order_value, (int, float)) or isinstance(
+            previous.order_value, bool
+        ):
             return False
-        if not isinstance(current.order_value, (int, float)) or isinstance(current.order_value, bool):
+        if not isinstance(current.order_value, (int, float)) or isinstance(
+            current.order_value, bool
+        ):
             return False
         gap = float(current.order_value) - float(previous.order_value)
         return 0 <= gap <= self._config.window.adjacent_order_gap
 
     def _supports_adjacency(self, order_field: str) -> bool:
         lowered = order_field.lower()
-        return any(token in lowered for token in ("chunk_index", "position", "order", "seq", "sequence"))
+        return any(
+            token in lowered
+            for token in ("chunk_index", "position", "order", "seq", "sequence")
+        )
 
     def _build_document_header(
         self,
@@ -519,7 +571,10 @@ class DocumentContextAssembler:
             parts.append(f"title={title}")
         if source:
             parts.append(f"source={source}")
-        if self._config.header.include_retrieval_mode and document.retrieval_mode is not None:
+        if (
+            self._config.header.include_retrieval_mode
+            and document.retrieval_mode is not None
+        ):
             parts.append(f"mode={document.retrieval_mode.value}")
         return f"[{' | '.join(parts)}]"
 
@@ -534,7 +589,10 @@ class DocumentContextAssembler:
         if not self._config.window.include_headers:
             return None
 
-        parts = [f"Window {window_index}", f"chunks={','.join(str(chunk_id) for chunk_id in chunk_ids)}"]
+        parts = [
+            f"Window {window_index}",
+            f"chunks={','.join(str(chunk_id) for chunk_id in chunk_ids)}",
+        ]
         if section:
             parts.append(f"section={section}")
         if page is not None:
@@ -579,7 +637,9 @@ class DocumentContextAssembler:
             return self._format_range(values=values)
         return None
 
-    def _resolve_value(self, *, target: BaseModel | dict[str, Any], field_path: str) -> Any:
+    def _resolve_value(
+        self, *, target: BaseModel | dict[str, Any], field_path: str
+    ) -> Any:
         current: Any = target
         for part in field_path.split("."):
             if isinstance(current, BaseModel):
@@ -631,7 +691,11 @@ class DocumentContextAssembler:
         return text or None
 
     def _format_range(self, *, values: list[Any]) -> Any:
-        numeric_values = [value for value in values if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        numeric_values = [
+            value
+            for value in values
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+        ]
         if len(numeric_values) == len(values):
             start = min(numeric_values)
             end = max(numeric_values)

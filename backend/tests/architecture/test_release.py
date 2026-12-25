@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from entrypoints.deploy import PreflightError, _rendered_release, verify_release
-from tests.config.test_config import write_template
+from tests.support.config import write_template
 
 
 @pytest.mark.parametrize(
