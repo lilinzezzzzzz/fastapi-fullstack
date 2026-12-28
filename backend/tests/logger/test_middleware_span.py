@@ -249,8 +249,8 @@ def configured_logger(tmp_path: Path) -> Generator[Path]:
         base_log_dir=base_log_dir,
         log_format=LogFormat.JSON,
         enqueue=False,
-        write_to_file=True,
-        write_to_console=False,
+        file_enabled=True,
+        console_enabled=False,
     )
     yield base_log_dir
     loguru_logger.remove()

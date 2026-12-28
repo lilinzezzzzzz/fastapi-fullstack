@@ -35,14 +35,8 @@ _read_session_maker: async_sessionmaker[AsyncSession] | None = None
 # ---------------------- 1. 生命周期管理 ----------------------
 
 
-def init_async_db(echo: bool | None = None) -> None:
-    """
-    初始化数据库连接池。
-    在 FastAPI lifespan 中初始化主库和可选的只读副本。
-
-    Args:
-        echo: 是否输出 SQL 日志，None 时使用配置文件中的值
-    """
+def init_async_db() -> None:
+    """在 FastAPI lifespan 中初始化主库和可选的只读副本。"""
     global _engine, _session_maker, _read_engine, _read_session_maker
     logger.info("Initializing Database Connection...")
     if _engine is not None or _read_engine is not None:
@@ -55,13 +49,10 @@ def init_async_db(echo: bool | None = None) -> None:
         logger.info("Database connection already initialized.")
         return
 
-    # 使用传入的 echo 参数，如果为 None 则使用配置
-    db_echo = echo if echo is not None else settings.db.echo
-
     # 1. 创建主库 Engine
     _engine = new_async_engine(
         database_uri=settings.sqlalchemy_database_uri,
-        echo=db_echo,
+        echo=False,
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,
@@ -87,7 +78,7 @@ def init_async_db(echo: bool | None = None) -> None:
         logger.info("Initializing Read Replica Database Connection...")
         _read_engine = new_async_engine(
             database_uri=read_uri,
-            echo=db_echo,
+            echo=False,
             pool_pre_ping=True,
             pool_size=20,  # 读库通常承载更多查询，连接池更大
             max_overflow=30,
@@ -262,7 +253,4 @@ def _after_cursor_execute(
 
     elapsed = time.perf_counter() - started
     if elapsed > settings.db.slow_query_threshold_seconds:
-        logger.warning(f"SLOW SQL ({elapsed:.4f}s): {statement}")
-    elif settings.debug:
-        # 只记录驱动收到的语句模板，不展开绑定参数或序列化业务 payload。
-        logger.info(f"SQL ({elapsed:.4f}s): {statement}")
+        logger.warning(f"SLOW SQL ({elapsed:.4f}s)")

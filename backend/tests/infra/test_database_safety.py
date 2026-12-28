@@ -28,12 +28,9 @@ def test_slow_query_must_exceed_configured_threshold(
     db = DatabaseSettings(
         type="sqlite",
         database=":memory:",
-        echo=False,
         slow_query_threshold_seconds=0.25,
     )
-    monkeypatch.setattr(
-        database_module, "settings", SimpleNamespace(debug=False, db=db)
-    )
+    monkeypatch.setattr(database_module, "settings", SimpleNamespace(db=db))
     monkeypatch.setattr(
         database_module, "time", SimpleNamespace(perf_counter=lambda: elapsed)
     )
@@ -55,7 +52,6 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
     db = DatabaseSettings(
         type="sqlite",
         database=":memory:",
-        echo=False,
         slow_query_threshold_seconds=0.0 if slow else 60.0,
     )
     monkeypatch.setattr(
@@ -66,7 +62,7 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
     messages: list[str] = []
     sink = logger.add(lambda message: messages.append(str(message)))
     caplog.set_level(logging.INFO, logger="sqlalchemy.engine")
-    engine = new_async_engine(database_uri="sqlite+aiosqlite:///:memory:", echo=True)
+    engine = new_async_engine(database_uri="sqlite+aiosqlite:///:memory:", echo=False)
     database_module._register_event_listeners(engine)
     secret = "synthetic-private-value-7821"
     try:
@@ -89,9 +85,9 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
 
     output = "\n".join(messages)
     assert secret not in output
-    assert "SQL (" in output
     assert ("SLOW SQL (" in output) is slow
-    assert "INSERT INTO items VALUES (?)" in output
+    assert "INSERT INTO items VALUES (?)" not in output
+    assert "INSERT INTO items VALUES (?)" in caplog.text
     assert secret not in caplog.text
     assert "SQL parameters hidden" in caplog.text
 

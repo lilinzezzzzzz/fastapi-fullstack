@@ -22,7 +22,7 @@ from app.infra.database import (
     init_async_db,
 )
 from app.infra.lifecycle import close_resources
-from app.infra.logging import complete_api_logging
+from app.infra.logging import complete_api_logging, intercept_sql_statements
 from app.infra.redis import close_async_redis, get_redis, init_async_redis
 from app.infra.signature import (
     init_signature_auth_handler,
@@ -229,15 +229,17 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     cleanup.callback(reset_settings)
     cleanup.push_async_callback(complete_api_logging)
     try:
-        init_logger(
+        output_logger = init_logger(
             log_format=settings.log.format,
             base_log_dir=settings.log.base_dir,
-            write_to_file=settings.log.write_to_file,
-            write_to_console=settings.log.write_to_console,
+            file_enabled=settings.log.file_enabled,
+            console_enabled=settings.log.console_enabled,
         )
         logger.configure(
             extra={"app": settings.app.name, "environment": settings.app.environment}
         )
+        if settings.log.sql_statements_enabled:
+            cleanup.enter_context(intercept_sql_statements(output_logger))
         init_tracing(
             enabled=settings.otel.tracing_enabled,
             service_name=settings.otel.service_name,
@@ -252,7 +254,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
         # 先登记清理，覆盖初始化中途已创建部分连接的失败路径。
         cleanup.push_async_callback(close_async_db)
-        init_async_db(echo=settings.db.echo)
+        init_async_db()
         async with asyncio.timeout(10):
             _app.state.expected_head = await check_database_revision(_app.state.history)
         cleanup.push_async_callback(close_async_redis)

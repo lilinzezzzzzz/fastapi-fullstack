@@ -5,7 +5,7 @@ from libs.scheduler import ApsSchedulerManager
 
 
 def test_register_cron_accepts_cron_fields_before_start() -> None:
-    init_logger(write_to_file=False, write_to_console=False)
+    init_logger(file_enabled=False, console_enabled=False)
     manager = ApsSchedulerManager()
 
     def job() -> None:

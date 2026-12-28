@@ -39,6 +39,8 @@ from tests.support.config import write_template
         "extra port",
         "override entrypoint",
         "extra environment",
+        "sql statement logging",
+        "file logging",
     ],
 )
 def test_release_pair_and_rendered_mounts(tmp_path: Path, fault: str) -> None:
@@ -146,6 +148,20 @@ def test_release_pair_and_rendered_mounts(tmp_path: Path, fault: str) -> None:
             api["entrypoint"] = ["sh"]
         case "extra environment":
             api["environment"] = {"UVICORN_RELOAD": "1"}
+        case "sql statement logging" | "file logging":
+            if fault == "sql statement logging":
+                old = "sql_statements_enabled = false"
+                new = "sql_statements_enabled = true"
+                error = "部署要求关闭 SQL 语句日志"
+            else:
+                old = "file_enabled = false"
+                new = 'file_enabled = true\nbase_dir = "logs"'
+                error = "部署要求仅输出 JSON 控制台日志"
+            config.write_text(config.read_text().replace(old, new))
+            release["config_sha256"] = hashlib.sha256(config.read_bytes()).hexdigest()
+            with pytest.raises(PreflightError, match=error):
+                verify_release(release, rendered)
+            return
         case "wrong mount":
             mounts[1]["target"] = "/wrong"
     with pytest.raises((PreflightError, FileNotFoundError)):

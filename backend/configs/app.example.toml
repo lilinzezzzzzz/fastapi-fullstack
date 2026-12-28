@@ -14,9 +14,10 @@ redoc_path = "/redoc"
 openapi_path = "/openapi.json"
 
 [log]
+sql_statements_enabled = false
 format = "json"
-write_to_file = false
-write_to_console = true
+file_enabled = false
+console_enabled = true
 
 [cors]
 origins = []
@@ -42,7 +43,6 @@ host = "127.0.0.1"
 port = 5432
 username = "postgres"
 database = "fastapi_fullstack"
-echo = false
 slow_query_threshold_seconds = 0.5
 
 [db.sqlite]

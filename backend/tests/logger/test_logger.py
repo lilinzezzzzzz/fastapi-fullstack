@@ -27,7 +27,7 @@ def setup_logging(tmp_path):
     _test_manager = LoggerHandler(
         base_log_dir=base_log_dir,
     )
-    _test_manager.setup(write_to_file=True, write_to_console=False)
+    _test_manager.setup(file_enabled=True, console_enabled=False)
 
     print(f"\n---> 当前测试日志路径: {base_log_dir}")
 
@@ -92,7 +92,7 @@ def test_file_logging_only_appends_to_fixed_file(tmp_path):
     archive.write_text("managed by external rotation\n", encoding="utf-8")
 
     manager = LoggerHandler(base_log_dir=base_log_dir, enqueue=False)
-    logger = manager.setup(write_to_file=True, write_to_console=False)
+    logger = manager.setup(file_enabled=True, console_enabled=False)
     logger.info("first entry")
     logger.info("second entry")
 
@@ -109,7 +109,7 @@ def test_file_logging_can_be_disabled_without_creating_directory(tmp_path):
     base_log_dir = tmp_path / "logs"
     manager = LoggerHandler(base_log_dir=base_log_dir, enqueue=False)
 
-    manager.setup(write_to_file=False, write_to_console=False)
+    manager.setup(file_enabled=False, console_enabled=False)
 
     assert not base_log_dir.exists()
 
@@ -118,9 +118,9 @@ def test_file_logging_requires_base_log_dir():
     manager = LoggerHandler(enqueue=False)
 
     with pytest.raises(
-        ValueError, match="base_log_dir is required when write_to_file=True"
+        ValueError, match="base_log_dir is required when file_enabled=True"
     ):
-        manager.setup(write_to_file=True, write_to_console=False)
+        manager.setup(file_enabled=True, console_enabled=False)
 
 
 def test_default_setup_only_writes_to_console(tmp_path):
@@ -136,7 +136,7 @@ def test_setup_disables_diagnose_for_all_sinks(tmp_path):
     manager = LoggerHandler(base_log_dir=tmp_path / "logs", enqueue=False)
 
     with patch.object(manager._logger, "add", wraps=manager._logger.add) as add:
-        manager.setup(write_to_file=True, write_to_console=True)
+        manager.setup(file_enabled=True, console_enabled=True)
 
     assert len(add.call_args_list) == 2
     assert all(call.kwargs["diagnose"] is False for call in add.call_args_list)
@@ -220,7 +220,7 @@ def test_text_logs_do_not_append_bound_context(
         base_log_dir=tmp_path,
         timezone="Asia/Shanghai",
         enqueue=enqueue,
-    ).setup(write_to_file=True, write_to_console=True)
+    ).setup(file_enabled=True, console_enabled=True)
     trace_id = "019da8cd058b76ed8a4a52141c1c6b38"
     with patch("libs.logger.handler.context.get_trace_id", return_value=trace_id):
         logger.bind(
@@ -259,7 +259,7 @@ def test_json_logging_uses_loguru_serialization(
         log_format=LogFormat.JSON,
         timezone=timezone_name,
         enqueue=enqueue,
-    ).setup(write_to_file=True, write_to_console=True)
+    ).setup(file_enabled=True, console_enabled=True)
     trace_id = "019da8cd058b76ed8a4a52141c1c6b38"
     payload = {"value": "{raw}\nsecond line"}
     with patch("libs.logger.handler.context.get_trace_id", return_value=trace_id):
@@ -304,7 +304,7 @@ def test_json_logging_keeps_exception_in_single_json_line(tmp_path: Path) -> Non
         log_format=LogFormat.JSON,
         enqueue=False,
     )
-    logger = manager.setup(write_to_file=True, write_to_console=False)
+    logger = manager.setup(file_enabled=True, console_enabled=False)
 
     try:
         raise ValueError("invalid value")
@@ -330,7 +330,7 @@ def test_json_logging_keeps_exception_in_single_json_line(tmp_path: Path) -> Non
 def test_text_logging_keeps_exception_traceback(tmp_path):
     base_log_dir = tmp_path / "logs"
     manager = LoggerHandler(base_log_dir=base_log_dir, enqueue=False)
-    logger = manager.setup(write_to_file=True, write_to_console=False)
+    logger = manager.setup(file_enabled=True, console_enabled=False)
 
     try:
         raise RuntimeError("operation failed")
