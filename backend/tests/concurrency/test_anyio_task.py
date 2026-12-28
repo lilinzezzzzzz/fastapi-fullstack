@@ -1,15 +1,18 @@
 import asyncio
+import json
 import os
 import threading
 import time
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from functools import partial
 from typing import Any
 
 import anyio
 import pytest
 
 from libs.concurrency import AnyioTaskHandler
+from libs.logger import LogFormat, init_logger, shutdown_logger
 
 
 async def async_job(duration: float, result: Any) -> Any:
@@ -290,3 +293,181 @@ class TestAnyioTaskManager:
             end_shutdown = time.time()
 
             assert end_shutdown - start_shutdown < 2.0
+
+
+@pytest.mark.asyncio
+async def test_failure_logging_preserves_original_task_error(
+    manager_scope: AbstractAsyncContextManager[AnyioTaskHandler],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
+    error = ValueError("private-marker {detail}")
+    started = asyncio.Event()
+
+    async def fail() -> None:
+        started.set()
+        raise error
+
+    async with manager_scope as manager:
+        await manager.add_task("failed-task", coro_func=fail)
+        info = manager.tasks["failed-task"]
+        await asyncio.wait_for(started.wait(), timeout=2)
+    assert info.status == "failed" and info.exception is error
+    logs = capsys.readouterr().err
+    assert "failed-task" in logs and "ValueError" in logs
+    assert "private-marker" not in logs and "exc_info" not in logs
+    entries = [json.loads(line)["record"]["extra"] for line in logs.splitlines()]
+    failed = [e for e in entries if e.get("event") == "task.failed"]
+    assert len(failed) == 1 and failed[0]["error_type"] == "ValueError"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "terminal"),
+    [
+        ("complete", "task.completed"),
+        ("deadline", "task.timed_out"),
+        ("inner_timeout", "task.failed"),
+        ("cancel", "task.cancelled"),
+    ],
+)
+async def test_task_events_distinguish_deadlines_and_cancellation(
+    manager_scope: AbstractAsyncContextManager[AnyioTaskHandler],
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+    terminal: str,
+) -> None:
+    init_logger(log_format=LogFormat.JSON, enqueue=True)
+    entered = asyncio.Event()
+    task_id = "task-{literal}"
+
+    async def execute() -> str:
+        entered.set()
+        if mode == "inner_timeout":
+            raise TimeoutError("private-marker")
+        if mode != "complete":
+            await anyio.sleep_forever()
+        return "private-result"
+
+    async with manager_scope as manager:
+        with anyio.fail_after(3):
+            timeout = 0.05 if mode == "deadline" else 1.0
+            await manager.add_task(task_id, coro_func=execute, timeout=timeout)
+            await entered.wait()
+            if mode == "cancel":
+                assert await manager.cancel_task(task_id)
+            while task_id in manager.tasks:
+                await anyio.sleep(0)
+    await shutdown_logger()
+    logs = capsys.readouterr().err
+    assert "private-" not in logs
+    records = [json.loads(line)["record"] for line in logs.splitlines()]
+    tasks = [r for r in records if r["extra"].get("task_name") == "execute"]
+    assert [r["extra"]["event"] for r in tasks] == ["task.started", terminal]
+    assert all(
+        r["extra"]["task_id"] == task_id and task_id in r["message"] for r in tasks
+    )
+    assert tasks[0]["extra"]["queue_wait_ms"] >= 0
+    end = tasks[1]["extra"]
+    assert isinstance(end["elapsed_ms"], float) and end["elapsed_ms"] >= 0
+    if mode == "deadline":
+        assert end["timeout_seconds"] == timeout
+    if mode == "inner_timeout":
+        assert end["error_type"] == "TimeoutError"
+        assert "timeout_seconds" not in end
+
+
+@pytest.mark.asyncio
+async def test_batch_events_do_not_mix_task_fields(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    init_logger(level="DEBUG", log_format=LogFormat.JSON, enqueue=False)
+    manager = AnyioTaskHandler()
+    ready = asyncio.Event()
+
+    async def compute(index: int) -> str:
+        if index == 0:
+            await ready.wait()
+            raise TimeoutError("private-marker")
+        ready.set()
+        return "ok"
+
+    results = await manager.run_gather_with_concurrency(
+        compute, [(0,), (1,)], task_timeout=2, jitter=0
+    )
+    assert results == [None, "ok"]
+    logs = capsys.readouterr().err
+    assert "private-marker" not in logs
+    records = [json.loads(line)["record"]["extra"] for line in logs.splitlines()]
+    for index, expected in enumerate(
+        ("task.batch_item.failed", "task.batch_item.completed")
+    ):
+        items = [r for r in records if r.get("task_index") == index]
+        assert [r["event"] for r in items] == ["task.batch_item.started", expected]
+        assert all(
+            r["task_name"] == "compute" and r["backend"] == "async" for r in items
+        )
+
+
+@pytest.mark.asyncio
+async def test_task_text_keeps_task_identity_and_hides_extra(
+    manager_scope: AbstractAsyncContextManager[AnyioTaskHandler],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    init_logger(enqueue=False)
+    done = asyncio.Event()
+
+    async def notify() -> None:
+        done.set()
+
+    async with manager_scope as manager:
+        await manager.add_task("item-{id}", coro_func=notify)
+        await asyncio.wait_for(done.wait(), timeout=2)
+    logs = capsys.readouterr().err
+    assert "Task notify [item-{id}] started." in logs
+    assert "Task notify [item-{id}] completed in " in logs
+    assert "task.completed" not in logs and "queue_wait_ms" not in logs
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("log_format", [LogFormat.TEXT, LogFormat.JSON])
+async def test_callable_name_never_formats_business_object(
+    log_format: LogFormat, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class ReportTask:
+        def __repr__(self) -> str:
+            raise AssertionError("must not render task contents")
+
+        def __call__(self) -> None:
+            raise ValueError("private-marker")
+
+    job = ReportTask()
+    manager = AnyioTaskHandler()
+    assert manager.get_coro_func_name(job) == "ReportTask"
+    assert manager.get_coro_func_name(partial(job)) == "ReportTask"
+    assert manager.get_coro_func_name(job.__call__) == "ReportTask.__call__"
+    assert manager.get_coro_func_name(partial(sync_job, 0)) == "sync_job"
+    init_logger(level="WARNING", log_format=log_format, enqueue=False)
+    with pytest.raises(ValueError, match="private-marker"):
+        await manager.run_in_thread(job)
+    logs = capsys.readouterr().err
+    assert "ReportTask" in logs and "private-marker" not in logs
+    if log_format == LogFormat.JSON:
+        assert json.loads(logs)["record"]["extra"]["task_name"] == "ReportTask"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["thread", "process"])
+async def test_batch_requires_initialized_logger(backend: str) -> None:
+    manager = AnyioTaskHandler()
+    run = manager.run_in_threads if backend == "thread" else manager.run_in_processes
+    init_logger(console_enabled=False)
+    await shutdown_logger()
+    with pytest.raises(ExceptionGroup) as caught:
+        await run(str.upper, args_tuple_list=[("one",), ("two",)])
+    assert all(
+        isinstance(e, RuntimeError) and "not initialized" in str(e)
+        for e in caught.value.exceptions
+    )
+    init_logger(console_enabled=False)
+    assert await run(str.upper, args_tuple_list=[("one",), (1,)]) == ["ONE", None]

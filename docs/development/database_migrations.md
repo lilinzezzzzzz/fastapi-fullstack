@@ -161,7 +161,9 @@ uv run --locked --all-extras --group dev pytest tests/orm/test_migrations_integr
 计时覆盖单次游标执行，超过阈值时记录耗时告警。该值不限制 SQL 执行时间。
 
 公共 engine factory 默认设置 `hide_parameters=True`，隐藏 SQLAlchemy 日志及异常字符串中的绑定参数。
-API 的 SQL 语句日志由 [`log.sql_statements_enabled`](../logging/log_rotation.md#本地开发) 控制，慢查询告警仅记录耗时。
+API 的 SQL 语句日志由 [`log.sql_statements_enabled`](../logging/log_rotation.md#本地开发) 控制。
+独立的 [`database.slow_query`](../logging/log_rotation.md#事件查询与统计) 告警记录主库或只读副本角色、
+执行耗时、阈值及是否批量执行，不包含 SQL 文本和绑定参数。
 调用方仍应使用参数绑定，
 不要将敏感值直接拼接到 SQL 文本；此保护不清理 SQL 字面量，也不会删除异常对象的原始参数属性。
 

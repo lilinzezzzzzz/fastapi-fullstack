@@ -1,5 +1,6 @@
 """真实认证与用户服务，使用内存 SQLite，仅在 Redis 命令边界模拟状态。"""
 
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from io import StringIO
@@ -87,6 +88,8 @@ async def test_profile_ownership_and_session_lifecycle(
     session_cache: tuple[AuthCache, dict[str, str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    log = StringIO()
+    logger.add(log, serialize=True)
     access_token = AccessTokenSettings(expire_seconds=90)
     monkeypatch.setattr(
         "app.services.auth.settings",
@@ -163,6 +166,28 @@ async def test_profile_ownership_and_session_lifecycle(
         values.pop(f"sample:test:auth:token:{b['token']}")
         _check_error(await client.get("auth/me", headers=bob), 40001)
         assert reads == 0
+
+    content = log.getvalue()
+    for private in (
+        a["token"],
+        b["token"],
+        current["token"],
+        "test-only",
+        "13800000001",
+        "alice",
+    ):
+        assert private not in content
+    events = [json.loads(line)["record"]["extra"] for line in content.splitlines()]
+    assert [
+        (entry["event"], entry["user_id"])
+        for entry in events
+        if entry.get("event", "").startswith("auth.")
+    ] == [
+        ("auth.registration.succeeded", a["user"]["id"]),
+        ("auth.registration.succeeded", b["user"]["id"]),
+        ("auth.login.succeeded", current["user"]["id"]),
+        ("auth.logout.succeeded", current["user"]["id"]),
+    ]
 
 
 @pytest.mark.parametrize(

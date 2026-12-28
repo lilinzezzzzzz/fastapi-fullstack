@@ -70,6 +70,7 @@ def server(
                 str(sock.fileno()),
                 "--log-config",
                 "entrypoints/uvicorn_logging.json",
+                "--no-access-log",
             ],
             cwd=root,
             pass_fds=(sock.fileno(),),
@@ -108,4 +109,5 @@ def server(
     data = log.read_text()
     assert "migration-test" not in data and "private-marker" not in data
     records = [json.loads(line)["record"] for line in data.splitlines()]
+    assert all(r["extra"].get("logger_name") != "uvicorn.access" for r in records)
     assert sum(r["message"] == "Application shutdown complete." for r in records) == 1

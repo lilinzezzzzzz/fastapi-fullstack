@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import Generator
 from threading import Event
 
@@ -7,6 +8,7 @@ import pytest
 
 import libs.concurrency.manager as manager_module
 from libs.concurrency import AnyioTaskHandler
+from libs.logger import LogFormat, init_logger
 
 
 class ControlledJob:
@@ -64,8 +66,9 @@ async def test_thread_timeout_returns_before_worker_finishes(
 
 @pytest.mark.asyncio
 async def test_batch_timeout_preserves_order_and_successful_results(
-    job: ControlledJob,
+    job: ControlledJob, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
     manager = AnyioTaskHandler()
 
     def work(slow: bool) -> str:
@@ -76,6 +79,17 @@ async def test_batch_timeout_preserves_order_and_successful_results(
             work, args_tuple_list=[(True,), (False,)], timeout=0.1
         )
         assert results == [None, "quick"]
+        logs = [
+            json.loads(line)["record"]["extra"]
+            for line in capsys.readouterr().err.splitlines()
+        ]
+        for index, event in enumerate(
+            ("task.batch_item.timed_out", "task.batch_item.completed")
+        ):
+            assert [row["event"] for row in logs if row.get("task_index") == index] == [
+                "task.batch_item.started",
+                event,
+            ]
         assert not job.finished.is_set()
     finally:
         await release_and_wait(manager, job)

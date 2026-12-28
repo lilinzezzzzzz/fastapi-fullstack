@@ -60,6 +60,7 @@ def serve(
                 str(sock.fileno()),
                 "--log-config",
                 "entrypoints/uvicorn_logging.json",
+                "--no-access-log",
                 "--timeout-graceful-shutdown",
                 "1",
             ],

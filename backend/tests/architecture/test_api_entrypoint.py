@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from uvicorn.main import main as uvicorn_cli
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +48,18 @@ def test_single_worker_from_another_directory(tmp_path: Path) -> None:
     assert args[args.index("--workers") + 1] == "1"
     assert (ROOT / args[args.index("--log-config") + 1]).is_file()
     assert args[-2:] == ["--log-level", "warning"]
+
+
+@pytest.mark.parametrize("options,enabled", [((), False), (("--access-log",), True)])
+def test_access_log_requires_explicit_opt_in(
+    tmp_path: Path, options: tuple[str, ...], enabled: bool
+) -> None:
+    result = _run_entrypoint(tmp_path, *options)
+    assert result.returncode == 0, result.stderr
+    _, *args = result.stdout.splitlines()
+    # 使用 Uvicorn 本身的 CLI 解析入口参数，验证显式开关可覆盖默认值。
+    with uvicorn_cli.make_context("uvicorn", args[2:]) as context:
+        assert context.params["access_log"] is enabled
 
 
 @pytest.mark.parametrize(

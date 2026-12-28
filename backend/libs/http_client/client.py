@@ -2,12 +2,59 @@ import time
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from types import TracebackType
 from typing import Any
 
 import anyio
 import httpx2
 
 from libs.logger import logger
+
+
+def _successful_status(status: int | None) -> bool:
+    return status is not None and 200 <= status < 300
+
+
+class _RequestLog:
+    """同一次出站请求共享目标和方法。计时覆盖流式响应的消费过程。"""
+
+    def __init__(self, method: str, host: str, *, stream: bool) -> None:
+        # 在请求异常转换边界外解析日志代理，避免把未初始化误报成网络故障。
+        self._log = logger.bind(method=method, host=host, stream=stream)
+        self._target = f"{method} host={host}"
+        self.status_code: int | None = None
+
+    def __enter__(self) -> "_RequestLog":
+        self._started = time.perf_counter()
+        self._log.info(
+            "HTTP request started: {}", self._target, event="http.client.started"
+        )
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        status = self.status_code
+        if isinstance(exc, httpx2.HTTPStatusError) and status is None:
+            status = exc.response.status_code
+        if isinstance(exc, (anyio.get_cancelled_exc_class(), GeneratorExit)):
+            event = "http.client.cancelled"
+        elif exc is not None or not _successful_status(status):
+            event = "http.client.failed"
+        else:
+            event = "http.client.completed"
+        self._log.log(
+            "WARNING" if event == "http.client.failed" else "INFO",
+            "{event}: {} status={status_code} elapsed={elapsed_ms:.2f}ms",
+            self._target,
+            event=event,
+            status_code=status,
+            error_type=exc_type.__name__ if exc_type else None,
+            elapsed_ms=round((time.perf_counter() - self._started) * 1000, 2),
+        )
 
 
 @dataclass
@@ -19,11 +66,7 @@ class RequestResult:
 
     @property
     def success(self) -> bool:
-        return (
-            self.error is None
-            and self.status_code is not None
-            and 200 <= self.status_code < 300
-        )
+        return self.error is None and _successful_status(self.status_code)
 
     def json(self) -> Any:
         if self._json is not None:
@@ -60,6 +103,16 @@ class AsyncHttpClient:
             verify=verify,
         )
 
+    def _log_host(self, url: str) -> str:
+        """按 HTTPX2 的相对地址规则选取主机，解析失败时仍由请求本身报告错误。"""
+        try:
+            target = httpx2.URL(url)
+            if target.is_relative_url:
+                target = self.client.base_url
+            return target.host or "<relative>"
+        except httpx2.InvalidURL, ValueError:
+            return "<invalid>"
+
     @staticmethod
     def _get_error_message(response: httpx2.Response) -> str:
         """统一获取错误响应的消息"""
@@ -90,17 +143,19 @@ class AsyncHttpClient:
         req_timeout = timeout or self.timeout
         method = method.upper()
 
-        logger.info(f"Stream Start: {method} {url}")
+        request_log = _RequestLog(method, self._log_host(url), stream=True)
         try:
-            async with self.client.stream(
-                method,
-                url,
-                params=params,
-                headers=headers,
-                timeout=req_timeout,
-            ) as response:
-                response.raise_for_status()
-                yield response
+            with request_log:
+                async with self.client.stream(
+                    method,
+                    url,
+                    params=params,
+                    headers=headers,
+                    timeout=req_timeout,
+                ) as response:
+                    request_log.status_code = response.status_code
+                    response.raise_for_status()
+                    yield response
 
         except httpx2.HTTPStatusError as exc:
             raise RuntimeError(
@@ -123,36 +178,25 @@ class AsyncHttpClient:
     ) -> RequestResult:
         url = url.strip()
         req_headers = headers or {}
-        # OAuth 等调用的查询参数可能包含凭据，即使调用方直接拼入 URL 也不要输出。
-        logger.info(f"Req: {method} {url.partition('?')[0]}")
-
+        request_method = method.upper()
+        request_log = _RequestLog(request_method, self._log_host(url), stream=False)
         try:
-            request_method = method.upper()
-            request_timeout = timeout or self.timeout
-            if isinstance(data, str):
+            with request_log:
                 response = await self.client.request(
                     method=request_method,
                     url=url,
                     params=params,
-                    content=data,
+                    content=data if isinstance(data, str) else None,
+                    data=None if isinstance(data, str) else data,
                     json=json,
                     files=files,
                     headers=req_headers,
-                    timeout=request_timeout,
+                    timeout=timeout or self.timeout,
                 )
-            else:
-                response = await self.client.request(
-                    method=request_method,
-                    url=url,
-                    params=params,
-                    data=data,
-                    json=json,
-                    files=files,
-                    headers=req_headers,
-                    timeout=request_timeout,
+                request_log.status_code = response.status_code
+                err_msg = (
+                    self._get_error_message(response) if response.is_error else None
                 )
-
-            err_msg = self._get_error_message(response) if response.is_error else None
 
             return RequestResult(
                 status_code=response.status_code, response=response, error=err_msg
@@ -198,7 +242,6 @@ class AsyncHttpClient:
         使用封装后的流式上下文下载文件。
         """
         start_time = time.perf_counter()
-        logger.info(f"Download file: {url} -> {save_path}")
 
         try:
             async with self._stream_context(
@@ -221,12 +264,14 @@ class AsyncHttpClient:
                         if on_progress:
                             on_progress(downloaded, total_size)
 
-                cost = time.perf_counter() - start_time
-                size_mb = downloaded / (1024 * 1024)
-                logger.info(
-                    f"Download complete: {save_path} | size={size_mb:.2f}MB | cost={cost:.2f}s"
-                )
-                return True, ""
+            logger.info(
+                "Download complete: size={size_bytes} bytes | cost={elapsed_ms:.2f}ms",
+                event="http.download.completed",
+                host=self._log_host(url),
+                size_bytes=downloaded,
+                elapsed_ms=round((time.perf_counter() - start_time) * 1000, 2),
+            )
+            return True, ""
 
         except Exception as exc:
             return False, f"Download File, error={exc}"

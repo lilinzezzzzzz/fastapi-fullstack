@@ -45,4 +45,6 @@ def get_callable_name(func: Callable[..., Any]) -> str:
 
     bound_self = getattr(func, "__self__", None)
     func_name = getattr(func, "__name__", None)
-    return format_callable_name(func_name, bound_owner=bound_self, fallback=str(func))
+    return format_callable_name(
+        func_name, bound_owner=bound_self, fallback=type(func).__name__
+    )

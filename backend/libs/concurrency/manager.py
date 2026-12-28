@@ -1,11 +1,12 @@
 import random
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from math import inf
 from threading import Lock
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import anyio
 from anyio import (
@@ -29,6 +30,49 @@ from libs.concurrency.limits import (
 )
 from libs.concurrency.offload import anyio_run_in_process, anyio_run_in_thread
 from libs.logger import logger
+
+if TYPE_CHECKING:
+    from loguru import Logger
+
+
+def _elapsed_ms(started: float | None) -> float | None:
+    """等待并发额度时就被取消的任务尚未开始执行。"""
+    return None if started is None else round((time.perf_counter() - started) * 1000, 2)
+
+
+def _log_task_failure(
+    log: "Logger",
+    label: str,
+    exc: BaseException,
+    *,
+    event_prefix: Literal["task", "task.batch_item", "task.offload"],
+    deadline: CancelScope | None,
+    timeout: float | None,
+    started: float | None,
+) -> None:
+    """只有本次期限触发并捕获取消时，才把 TimeoutError 计入管理器超时。"""
+    elapsed_ms = _elapsed_ms(started)
+    if (
+        isinstance(exc, TimeoutError)
+        and deadline is not None
+        and deadline.cancelled_caught
+    ):
+        log.error(
+            "{} timed out after {timeout_seconds}s.",
+            label,
+            event=f"{event_prefix}.timed_out",
+            timeout_seconds=timeout,
+            elapsed_ms=elapsed_ms,
+            error_type=type(exc).__name__,
+        )
+    else:
+        log.error(
+            "{} failed, type={error_type}",
+            label,
+            event=f"{event_prefix}.failed",
+            error_type=type(exc).__name__,
+            elapsed_ms=elapsed_ms,
+        )
 
 
 @dataclass
@@ -101,39 +145,68 @@ class AnyioTaskHandler:
         kwargs_dict: dict[str, Any],
         timeout: float | None,
     ) -> None:
-        coro_name = info.name
         task_id = info.task_id
+        log = logger.bind(task_id=task_id, task_name=info.name)
+        # 已绑定的字段不会自动进入 TEXT。把标签作为参数传入，避免任务 ID 中的花括号被解释。
+        label = f"Task {info.name} [{task_id}]"
+        queued = time.perf_counter()
+        started: float | None = None
+        deadline: CancelScope | None = None
 
         try:
             with info.scope:
                 async with self._global_limiter:
-                    logger.info(f"Task {coro_name} [{task_id}] started.")
-
+                    started = time.perf_counter()
+                    log.info(
+                        "{} started.",
+                        label,
+                        event="task.started",
+                        queue_wait_ms=round((started - queued) * 1000, 2),
+                    )
                     if timeout and timeout > 0:
-                        with fail_after(timeout):
+                        with fail_after(timeout) as deadline:
                             result = await coro_func(*args_tuple, **kwargs_dict)
                     else:
                         result = await coro_func(*args_tuple, **kwargs_dict)
 
                     info.status = "completed"
                     info.result = result
-                    logger.info(f"Task {coro_name} [{task_id}] completed.")
-
+                    log.info(
+                        "{} completed in {elapsed_ms}ms.",
+                        label,
+                        event="task.completed",
+                        elapsed_ms=_elapsed_ms(started),
+                    )
+            # 自己的 CancelScope 会吞掉本作用域发起的取消。
+            if info.scope.cancelled_caught:
+                info.status = "cancelled"
         except get_cancelled_exc_class():
             info.status = "cancelled"
-            logger.info(f"Task {coro_name} [{task_id}] cancelled.")
-        except TimeoutError as te:
-            info.status = "timeout"
-            info.exception = te
-            logger.error(f"Task {coro_name} [{task_id}] timed out after {timeout}s.")
-        except BaseException as e:
-            info.status = "failed"
-            info.exception = e
-            logger.error(f"Task {coro_name} [{task_id}] failed, err={e}", exc_info=True)
+            raise
+        except BaseException as exc:
+            info.exception = exc
+            # 保持 TaskInfo 原有状态约定，日志单独区分超时来源。
+            info.status = "timeout" if isinstance(exc, TimeoutError) else "failed"
+            _log_task_failure(
+                log,
+                label,
+                exc,
+                event_prefix="task",
+                deadline=deadline,
+                timeout=timeout,
+                started=started,
+            )
         finally:
             with anyio.CancelScope(shield=True):
                 async with self._lock:
                     self.tasks.pop(task_id, None)
+            if info.status == "cancelled":
+                log.info(
+                    "{} cancelled.",
+                    label,
+                    event="task.cancelled",
+                    elapsed_ms=_elapsed_ms(started),
+                )
 
     async def _execute_sync(
         self,
@@ -143,28 +216,58 @@ class AnyioTaskHandler:
         timeout: float | None,
         cancellable: bool,
         backend: Literal["thread", "process"],
+        *,
+        task_index: int | None = None,
     ) -> Any:
-        func_name = self.get_coro_func_name(sync_func)
-
-        logger.info(f"Task {func_name} started in {backend}.")
-        bound = partial(sync_func, *args, **kwargs)
-
-        if backend == "thread":
+        task_name = self.get_coro_func_name(sync_func)
+        prefix = "task.offload" if task_index is None else "task.batch_item"
+        label = (
+            f"Task {task_name} in {backend}"
+            if task_index is None
+            else f"{backend}-{task_index} ({task_name})"
+        )
+        log = logger.bind(task_name=task_name, backend=backend, task_index=task_index)
+        log.info("{} started.", label, event=f"{prefix}.started")
+        started = time.perf_counter()
+        deadline: CancelScope | None = None
+        try:
+            bound = partial(sync_func, *args, **kwargs)
             wait_timeout = timeout if timeout is not None and timeout > 0 else None
-            # 外部 AnyIO 取消与本次调用自己的期限分开处理。
-            with CancelScope(shield=not cancellable):
-                with fail_after(wait_timeout):
-                    return await self._run_thread_with_capacity(bound)
-
-        async def _run() -> Any:
-            return await anyio_run_in_process(
-                bound, cancellable=cancellable, limiter=self._process_limiter
+            # 线程的外部取消保护不能屏蔽本次期限，进程的取消仍由进程卸载方法控制。
+            with fail_after(
+                wait_timeout, shield=backend == "thread" and not cancellable
+            ) as deadline:
+                if backend == "thread":
+                    result = await self._run_thread_with_capacity(bound)
+                else:
+                    result = await anyio_run_in_process(
+                        bound, cancellable=cancellable, limiter=self._process_limiter
+                    )
+        except get_cancelled_exc_class():
+            log.debug("{} cancelled.", label, event=f"{prefix}.cancelled")
+            raise
+        except Exception as exc:
+            _log_task_failure(
+                log,
+                label,
+                exc,
+                event_prefix=prefix,
+                deadline=deadline,
+                timeout=timeout,
+                started=started,
             )
+            if task_index is not None:
+                # 仅已记录的单项执行失败转换为占位值。日志初始化等错误继续向外传播。
+                return None
+            raise
 
-        if timeout and timeout > 0:
-            with fail_after(timeout):
-                return await _run()
-        return await _run()
+        log.info(
+            "{} completed in {elapsed_ms}ms.",
+            label,
+            event=f"{prefix}.completed",
+            elapsed_ms=_elapsed_ms(started),
+        )
+        return result
 
     async def _run_thread_with_capacity(self, func: Callable[[], Any]) -> Any:
         """即使等待者超时，仍将额度保留到实际工作结束。"""
@@ -236,11 +339,20 @@ class AnyioTaskHandler:
                     "AsyncTaskManagerAnyIO is shutting down, not accepting new tasks."
                 )
             if len(self.tasks) >= self.max_queue:
-                logger.error(f"Queue overflow: {len(self.tasks)}/{self.max_queue}")
+                logger.error(
+                    "Queue overflow: {queue_size}/{queue_limit}",
+                    event="task.queue.full",
+                    queue_size=len(self.tasks),
+                    queue_limit=self.max_queue,
+                )
                 raise RuntimeError(f"Queue overflow: {self.max_queue}")
 
             if task_id in self.tasks:
-                logger.warning(f"Task {task_id} already exists.")
+                logger.warning(
+                    "Task {task_id} already exists.",
+                    event="task.duplicate",
+                    task_id=task_id,
+                )
                 return False
 
             scope = CancelScope()
@@ -258,9 +370,17 @@ class AnyioTaskHandler:
             info = self.tasks.get(task_id)
             if info:
                 info.scope.cancel()
-                logger.info(f"Triggered cancellation for Task {task_id}.")
+                logger.info(
+                    "Triggered cancellation for Task {task_id}.",
+                    event="task.cancel_requested",
+                    task_id=task_id,
+                )
                 return True
-            logger.warning(f"Task {task_id} not found for cancellation.")
+            logger.warning(
+                "Task {task_id} not found for cancellation.",
+                event="task.cancel_not_found",
+                task_id=task_id,
+            )
             return False
 
     async def get_task_status(self) -> dict[str, bool]:
@@ -285,23 +405,39 @@ class AnyioTaskHandler:
                 await anyio.sleep(random.uniform(0, jitter))
 
             async with self._global_limiter:
+                log = logger.bind(
+                    task_name=coro_name, task_index=index, backend="async"
+                )
+                label = f"Task-{index} ({coro_name})"
+                deadline: CancelScope | None = None
+                log.debug("{} started.", label, event="task.batch_item.started")
+                started = time.perf_counter()
                 try:
-                    logger.debug(f"Task-{index} ({coro_name}) started.")
                     if task_timeout and task_timeout > 0:
-                        with fail_after(task_timeout):
+                        with fail_after(task_timeout) as deadline:
                             res = await coro_func(*args)
                     else:
                         res = await coro_func(*args)
                     results[index] = res
-                except TimeoutError:
-                    logger.error(
-                        f"Task-{index} ({coro_name}) timed out (single task limit)."
+                    log.debug(
+                        "{} completed in {elapsed_ms}ms.",
+                        label,
+                        event="task.batch_item.completed",
+                        elapsed_ms=_elapsed_ms(started),
                     )
-                    results[index] = None
                 except get_cancelled_exc_class():
-                    logger.debug(f"Task-{index} ({coro_name}) cancelled.")
-                except Exception as inner_exc:
-                    logger.error(f"Task-{index} ({coro_name}) failed: {inner_exc}")
+                    log.debug("{} cancelled.", label, event="task.batch_item.cancelled")
+                    raise
+                except Exception as exc:
+                    _log_task_failure(
+                        log,
+                        label,
+                        exc,
+                        event_prefix="task.batch_item",
+                        deadline=deadline,
+                        timeout=task_timeout,
+                        started=started,
+                    )
                     results[index] = None
 
         try:
@@ -312,10 +448,18 @@ class AnyioTaskHandler:
 
             if scope.cancelled_caught:
                 logger.warning(
-                    f"Batch task ({coro_name}) hit global timeout {global_timeout}s."
+                    "Batch task ({task_name}) hit global timeout {timeout_seconds}s.",
+                    event="task.batch.timed_out",
+                    task_name=coro_name,
+                    timeout_seconds=global_timeout,
                 )
         except Exception as e:
-            logger.error(f"Batch task ({coro_name}) unexpected error: {e}")
+            logger.error(
+                "Batch task ({task_name}) unexpected error, type={error_type}",
+                event="task.batch.failed",
+                task_name=coro_name,
+                error_type=type(e).__name__,
+            )
 
         return results
 
@@ -421,23 +565,20 @@ class AnyioTaskHandler:
             raise ValueError("args and kwargs lists must be same length")
 
         results: list[Any] = [None] * len(resolved_args)
-        func_name = self.get_coro_func_name(sync_func)
 
         async def _worker(
             idx: int, a: tuple[Any, ...], k: dict[str, Any] | None
         ) -> None:
             async with self._global_limiter:
-                try:
-                    results[idx] = await self._execute_sync(
-                        sync_func, a or (), k or {}, timeout, cancellable, backend
-                    )
-                except TimeoutError:
-                    logger.error(f"{backend}-{idx} ({func_name}) timed out.")
-                except get_cancelled_exc_class():
-                    logger.debug(f"{backend}-{idx} ({func_name}) cancelled.")
-                    raise
-                except Exception as e:
-                    logger.error(f"{backend}-{idx} ({func_name}) failed: {e}")
+                results[idx] = await self._execute_sync(
+                    sync_func,
+                    a or (),
+                    k or {},
+                    timeout,
+                    cancellable,
+                    backend,
+                    task_index=idx,
+                )
 
         async with create_task_group() as tg:
             for i, (args, kwargs) in enumerate(

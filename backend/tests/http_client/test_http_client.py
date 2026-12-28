@@ -1,5 +1,7 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
@@ -7,6 +9,7 @@ import pytest
 import pytest_asyncio
 
 from libs.http_client import AsyncHttpClient, RequestResult
+from libs.logger import LogFormat, init_logger
 
 
 class _ResponseStream(httpx2.AsyncByteStream):
@@ -76,7 +79,9 @@ async def test_stream_context_closes_response_and_forwards_options(
 @pytest.mark.parametrize("streaming_client", [503], indirect=True)
 async def test_stream_context_closes_response_on_http_error(
     streaming_client: tuple[AsyncHttpClient, _ResponseStream],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
     client, stream = streaming_client
     with pytest.raises(
         RuntimeError,
@@ -87,6 +92,10 @@ async def test_stream_context_closes_response_on_http_error(
 
     assert isinstance(exc.value.__cause__, httpx2.HTTPStatusError)
     assert stream.closed
+    failure = json.loads(capsys.readouterr().err.splitlines()[-1])["record"]["extra"]
+    assert failure["event"] == "http.client.failed"
+    assert failure["status_code"] == 503
+    assert failure["error_type"] == "HTTPStatusError"
 
 
 @pytest.mark.asyncio
@@ -106,7 +115,9 @@ async def test_stream_context_closes_response_and_preserves_error_cause(
 @pytest.mark.asyncio
 async def test_stream_context_closes_response_on_task_cancellation(
     streaming_client: tuple[AsyncHttpClient, _ResponseStream],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
     client, stream = streaming_client
     entered = asyncio.Event()
 
@@ -122,6 +133,9 @@ async def test_stream_context_closes_response_on_task_cancellation(
         await task
 
     assert stream.closed
+    cancelled = json.loads(capsys.readouterr().err.splitlines()[-1])["record"]["extra"]
+    assert cancelled["event"] == "http.client.cancelled"
+    assert cancelled["status_code"] == 200
 
 
 class TestRequestResult:
@@ -393,6 +407,118 @@ class TestAsyncHttpClient:
                 chunks.append(chunk)
 
             assert chunks == [b"chunk1", b"chunk2", b"chunk3"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("download", [False, True])
+async def test_request_logs_record_only_host(
+    streaming_client: tuple[AsyncHttpClient, _ResponseStream],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    download: bool,
+) -> None:
+    client, _ = streaming_client
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
+    url = "https://private-marker@other.test/private-marker?key=private-marker#private-marker"
+    if download:
+        target = tmp_path / "private-marker"
+        ok, _ = await client.download_file(url, save_path=str(target))
+        assert ok and target.read_bytes() == b"firstsecond"
+    else:
+        assert (await client.get(url)).success
+    logs = capsys.readouterr().err
+    assert "host=other.test" in logs
+    assert "private-marker" not in logs
+    entries = [json.loads(line)["record"]["extra"] for line in logs.splitlines()]
+    events = [entry for entry in entries if "event" in entry]
+    assert [e["event"] for e in events[:2]] == [
+        "http.client.started",
+        "http.client.completed",
+    ]
+    for entry in events[:2]:
+        assert entry["method"] == "GET"
+        assert entry["host"] == "other.test"
+        assert entry["stream"] is download
+    assert events[1]["status_code"] == 200
+    assert isinstance(events[1]["elapsed_ms"], float)
+    if download:
+        assert events[2]["event"] == "http.download.completed"
+        assert events[2]["size_bytes"] == len(b"firstsecond")
+    assert len(events) == 2 + int(download)
+
+
+@pytest.mark.asyncio
+async def test_client_transport_error_has_no_fake_response_status(
+    streaming_client: tuple[AsyncHttpClient, _ResponseStream],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client, _ = streaming_client
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
+    with patch.object(
+        client.client, "request", side_effect=httpx2.RequestError("private-marker")
+    ):
+        result = await client.get("/private-marker")
+    assert result.status_code == 0
+    logs = capsys.readouterr().err
+    assert "private-marker" not in logs
+    failure = json.loads(logs.splitlines()[-1])["record"]["extra"]
+    assert failure["event"] == "http.client.failed"
+    assert failure["status_code"] is None
+    assert failure["error_type"] == "RequestError"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming_client", [200, 302, 400], indirect=True)
+@pytest.mark.parametrize("stream", [False, True])
+async def test_relative_request_logs_resolved_host_and_consistent_status(
+    streaming_client: tuple[AsyncHttpClient, _ResponseStream],
+    capsys: pytest.CaptureFixture[str],
+    stream: bool,
+) -> None:
+    client, _ = streaming_client
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
+    path = "/private-marker?query=private-marker"
+    if stream:
+        try:
+            async with client._stream_context("GET", path) as response:
+                status = response.status_code
+                success = True
+        except RuntimeError as exc:
+            assert isinstance(exc.__cause__, httpx2.HTTPStatusError)
+            status = exc.__cause__.response.status_code
+            success = False
+    else:
+        result = await client.get(path)
+        status, success = result.status_code, result.success
+    assert success is (status == 200)
+    logs = capsys.readouterr().err
+    assert "private-marker" not in logs
+    records = [json.loads(line)["record"]["extra"] for line in logs.splitlines()]
+    start, end = [e for e in records if "event" in e]
+    assert start["host"] == end["host"] == "example.test"
+    assert end["status_code"] == status
+    assert end["event"] == (
+        "http.client.completed" if success else "http.client.failed"
+    )
+
+
+@pytest.mark.asyncio
+async def test_relative_download_logs_actual_host(
+    streaming_client: tuple[AsyncHttpClient, _ResponseStream],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client, _ = streaming_client
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
+    ok, _ = await client.download_file(
+        "/private-marker", save_path=str(tmp_path / "file")
+    )
+    assert ok
+    logs = capsys.readouterr().err
+    assert "private-marker" not in logs
+    result = json.loads(logs.splitlines()[-1])["record"]["extra"]
+    assert result["event"] == "http.download.completed"
+    assert result["host"] == "example.test"
 
 
 if __name__ == "__main__":

@@ -81,7 +81,7 @@ def test_uvicorn_bootstrap_uses_console_without_duplicates(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     root_handlers = logging.getLogger().handlers[:]
-    config = Config("unused:app", log_config=LOG_CONFIG)
+    config = Config("unused:app", log_config=LOG_CONFIG, access_log=True)
     config.configure_logging()
 
     logging.getLogger(source_name).info("bootstrap %s", source_name)
@@ -139,8 +139,8 @@ def test_uvicorn_keeps_forwarding_after_lifespan_logger_initialization(
     assert messages.count("after lifespan") == 1
 
 
-def test_uvicorn_access_log_can_be_disabled(
-    log_settings: LogSettings, capsys: pytest.CaptureFixture[str]
+def test_no_access_log_keeps_server_messages(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     Config("unused:app", log_config=LOG_CONFIG, access_log=False)
 
@@ -287,10 +287,12 @@ async def test_api_sql_statement_logs_follow_application_config(
     records = [json.loads(line)["record"] for line in captured.err.splitlines()]
     statements = [record for record in records if "AS log_probe" in record["message"]]
     assert len(statements) == int(sql_logging_enabled)
-    has_slow_warning = any(
-        record["message"].startswith("SLOW SQL (") for record in records
-    )
-    assert has_slow_warning is slow_query
+    warnings = [r for r in records if r["extra"].get("event") == "database.slow_query"]
+    assert bool(warnings) is slow_query
+    for warning in warnings:
+        assert warning["message"].startswith("SLOW SQL (")
+        assert warning["extra"]["database_role"] == "primary"
+        assert "log_probe" not in str(warning)
     if sql_logging_enabled:
         assert statements[0]["level"]["name"] == "INFO"
         assert statements[0]["extra"]["logger_name"].startswith("sqlalchemy.engine.")
@@ -304,3 +306,122 @@ async def test_api_sql_statement_logs_follow_application_config(
     assert "AS log_probe" not in captured.out
     assert "AS log_probe" not in caplog.text
     assert (source.handlers, source.level, source.propagate) == original_state
+
+
+@pytest.mark.asyncio
+async def test_failed_initialization_restores_console_and_original_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_template(tmp_path, Path(LOG_CONFIG).parents[1])
+    settings = load_config(tmp_path, Settings)
+    settings.log.file_enabled = True
+    settings.log.base_dir = tmp_path / "not-a-directory"
+    settings.log.base_dir.touch()
+    Config("unused:app", log_config=LOG_CONFIG)
+    app = app_module.create_app(settings)
+    with pytest.raises(FileExistsError):
+        async with app_module.lifespan(app):
+            pytest.fail("unexpected startup")
+    await logging_module.complete_api_logging()
+    assert not logger_module.is_logger_initialized()
+    logging.getLogger("uvicorn.error").error("failed startup")
+    records = _console(capsys)
+    assert [r["message"] for r in records].count("failed startup") == 1
+    assert all("app" not in r["extra"] for r in records)
+
+
+def test_uvicorn_access_omits_query_only_for_its_handler(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    Config("unused:app", log_config=LOG_CONFIG, access_log=True)
+    access = logging.getLogger("uvicorn.access")
+    record = access.makeRecord(
+        access.name,
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("local", "GET", "/items?marker=private", "1.1", 200),
+        None,
+    )
+    access.handle(record)
+    assert "marker=private" in record.getMessage()
+    assert _console(capsys)[-1]["message"] == 'local - "GET /items HTTP/1.1" 200'
+
+
+def test_asgi_trace_logs_only_event_metadata(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    Config("unused:app", log_config=LOG_CONFIG, log_level="trace")
+    init_logger(log_format=LogFormat.JSON, level="TRACE", enqueue=False)
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "query_string": b"private-query",
+        "state": {"context": "private-context"},
+    }
+    logging.getLogger("uvicorn.asgi").log(
+        5, "%s [%d] Started scope=%s", "ASGI", 1, scope
+    )
+    record = _console(capsys)[-1]
+    assert record["level"]["name"] == "TRACE"
+    assert "GET" in record["message"] and "private-" not in str(record)
+    assert scope["query_string"] == b"private-query"
+
+
+@pytest.mark.asyncio
+async def test_lifespan_uses_clean_console_after_failed_reconfiguration(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_template(tmp_path, Path(LOG_CONFIG).parents[1])
+    settings = load_config(tmp_path, Settings)
+    settings.log.file_enabled = True
+    settings.log.base_dir = tmp_path / "blocked"
+    settings.log.base_dir.touch()
+    init_logger(log_format=LogFormat.JSON, enqueue=False, extra={"app": "prior"})
+    with pytest.raises(FileExistsError):
+        async with app_module.lifespan(app_module.create_app(settings)):
+            pytest.fail("unexpected startup")
+    assert not logger_module.is_logger_initialized()
+    logger.info("fallback")
+    last = _console(capsys)[-1]
+    assert last["message"] == "fallback"
+    assert "app" not in last["extra"]
+
+
+@pytest.mark.asyncio
+async def test_fallback_failure_preserves_startup_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_template(tmp_path, Path(LOG_CONFIG).parents[1])
+    app = app_module.create_app(load_config(tmp_path, Settings))
+    startup_error = OSError("output unavailable")
+    monkeypatch.setattr(app_module, "init_logger", MagicMock(side_effect=startup_error))
+    monkeypatch.setattr(
+        logging_module.LoggerHandler,
+        "setup",
+        MagicMock(side_effect=RuntimeError("console unavailable")),
+    )
+    with pytest.raises(OSError) as caught:
+        async with app_module.lifespan(app):
+            pytest.fail("unexpected startup")
+    assert caught.value is startup_error
+    assert any("RuntimeError" in note for note in startup_error.__notes__)
+
+
+@pytest.mark.asyncio
+async def test_preflight_rejection_does_not_replace_active_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_template(tmp_path, Path(LOG_CONFIG).parents[1])
+    settings = load_config(tmp_path, Settings)
+    settings.log.file_enabled = True
+    settings.log.base_dir = None
+    init_logger(log_format=LogFormat.JSON, enqueue=False, extra={"app": "prior"})
+    previous = logger_module.get_logger_manager()
+    with pytest.raises(ValueError, match="base_log_dir"):
+        async with app_module.lifespan(app_module.create_app(settings)):
+            pytest.fail("unexpected startup")
+    assert logger_module.get_logger_manager() is previous
+    logger.info("prior output")
+    assert _console(capsys)[-1]["extra"]["app"] == "prior"

@@ -8,9 +8,9 @@ from typing import cast
 
 import anyio
 
-from app.core.errors import StreamError, StreamTimeoutError
-from libs.logger import logger
+from app.core.errors import StreamError, StreamTimeoutError, errors
 from libs.api_response import wrap_sse_data
+from libs.logger import logger
 
 
 async def stream_with_chunk_control[T](
@@ -47,54 +47,51 @@ async def stream_with_chunk_control[T](
             async for chunk in stream_with_chunk_control(gen, chunk_timeout=30.0, is_sse=False):
                 yield chunk
         except StreamTimeoutError as e:
-            logger.warning(f"Stream timeout: {e.timeout}s")
+            logger.warning("Stream timeout: {timeout_seconds}s", timeout_seconds=e.timeout)
         except StreamError as e:
-            logger.error(f"Stream error: {e.original_error}")
+            logger.error("Stream error, type={error_type}", error_type=type(e.original_error).__name__)
     """
     iterator = generator.__aiter__()
 
     while True:
+        deadline: anyio.CancelScope | None = None
         try:
-            # 使用 anyio.fail_after 仅控制获取下一个 chunk 的等待时间
-            with anyio.fail_after(chunk_timeout):
+            with anyio.fail_after(chunk_timeout) as deadline:
                 item = await iterator.__anext__()
-
-            yield item
-
         except StopAsyncIteration:
-            break
-
-        except TimeoutError:
-            # Chunk 生成超时
-            if is_sse:
-                logger.warning(
-                    f"[Stream Timeout] Chunk generation timed out after {chunk_timeout}s"
-                )
-                err_data = {
-                    "code": 40800,
-                    "message": f"Stream chunk timed out. No data received for {chunk_timeout}s",
-                }
-                yield cast(T, wrap_sse_data(err_data))
-            else:
-                raise StreamTimeoutError(
-                    f"Chunk generation timed out after {chunk_timeout}s",
-                    timeout=chunk_timeout,
-                ) from None
-            break
-
-        except anyio.get_cancelled_exc_class() as e:
-            # Middleware 触发的总超时取消 或 客户端断连
-            # 取消是正常行为，直接向上抛出
-            raise e
-
-        except Exception as e:
-            # 流处理异常
-            if is_sse:
-                logger.error(f"[Stream Error] {e}", exc_info=True)
-                yield cast(T, wrap_sse_data({"code": 50001, "message": str(e)}))
-            else:
+            return
+        except anyio.get_cancelled_exc_class():
+            raise
+        except Exception as exc:
+            timed_out = isinstance(exc, TimeoutError)
+            if not is_sse:
+                if timed_out:
+                    raise StreamTimeoutError(
+                        f"Chunk generation timed out after {chunk_timeout}s",
+                        timeout=chunk_timeout,
+                    ) from None
                 raise StreamError(
-                    f"Stream generation error: {e}",
-                    original_error=e,
-                ) from e
-            break
+                    f"Stream generation error: {exc}", original_error=exc
+                ) from exc
+
+            # 上游自身的 TimeoutError 沿用历史响应码，但不能计入本层的单块超时。
+            error = errors.StreamTimeout if timed_out else errors.StreamError
+            if timed_out and deadline is not None and deadline.cancelled_caught:
+                logger.warning(
+                    "[Stream Timeout] Chunk generation timed out after {timeout_seconds}s",
+                    event="http.stream.timed_out",
+                    timeout_seconds=chunk_timeout,
+                )
+                message = (
+                    f"Stream chunk timed out. No data received for {chunk_timeout}s"
+                )
+            else:
+                logger.error(
+                    "[Stream Error] type={error_type}",
+                    event="http.stream.failed",
+                    error_type=type(exc).__name__,
+                )
+                message = error.get_message("en")
+            yield cast(T, wrap_sse_data({"code": error.code, "message": message}))
+            return
+        yield item

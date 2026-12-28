@@ -28,7 +28,11 @@ def register_worker_hooks(
                     on_startup()
                 logger.success("Worker startup hook executed successfully.")
             except Exception as exc:
-                logger.critical(f"Worker startup hook failed: {exc}")
+                logger.critical(
+                    "Worker startup hook failed, type={error_type}",
+                    event="worker.startup.failed",
+                    error_type=type(exc).__name__,
+                )
                 raise
 
     if on_shutdown:
@@ -46,4 +50,8 @@ def register_worker_hooks(
                     on_shutdown()
                 logger.info("Worker shutdown hook executed successfully.")
             except Exception as exc:
-                logger.warning(f"Worker shutdown hook error: {exc}")
+                logger.warning(
+                    "Worker shutdown hook error, type={error_type}",
+                    event="worker.shutdown.failed",
+                    error_type=type(exc).__name__,
+                )

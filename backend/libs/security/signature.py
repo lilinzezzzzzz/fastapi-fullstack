@@ -46,7 +46,11 @@ class SignatureAuthHandler:
             ).hexdigest()
             return signature
         except Exception as e:
-            logger.error(f"generate_signature error: {e}, data={data}")
+            logger.error(
+                "Signature generation failed, type={error_type}",
+                event="auth.signature.generation_failed",
+                error_type=type(e).__name__,
+            )
             raise
 
     def verify_signature(self, data: dict[str, Any], signature: str | None) -> bool:
@@ -57,7 +61,9 @@ class SignatureAuthHandler:
         :return: True/False
         """
         if not signature:
-            logger.warning("Missing signature for verification")
+            logger.warning(
+                "Missing signature for verification", event="auth.signature.missing"
+            )
             return False
 
         try:
@@ -65,7 +71,9 @@ class SignatureAuthHandler:
             return hmac.compare_digest(expected_signature, signature)
         except Exception as e:
             logger.error(
-                f"verify_signature error: {e}, data={data}, signature={signature}"
+                "Signature verification failed, type={error_type}",
+                event="auth.signature.verification_failed",
+                error_type=type(e).__name__,
             )
             return False
 
@@ -83,11 +91,17 @@ class SignatureAuthHandler:
             # 绝对容忍误差，双向防止时钟不同步
             if abs(int_current_time - int_request_time) > self.timestamp_tolerance:
                 logger.warning(
-                    f"Timestamp not in tolerance, request_time: {int_request_time}, current_time: {int_current_time}, tolerance: {self.timestamp_tolerance}s"
+                    "Timestamp outside tolerance of {tolerance_seconds}s",
+                    event="auth.timestamp.outside_tolerance",
+                    tolerance_seconds=self.timestamp_tolerance,
                 )
                 return False
         except Exception as e:
-            logger.error(f"verify_timestamp error: {e}, request_time={request_time}")
+            logger.error(
+                "Timestamp validation failed, type={error_type}",
+                event="auth.timestamp.invalid",
+                error_type=type(e).__name__,
+            )
             return False
         return True
 
@@ -102,14 +116,12 @@ class SignatureAuthHandler:
         :return: True/False
         """
         if not self.verify_timestamp(x_timestamp):
-            logger.warning(f"Timestamp check failed: {x_timestamp}")
+            logger.warning("Timestamp check failed", event="auth.timestamp.rejected")
             return False
 
         data = {"timestamp": x_timestamp, "nonce": x_nonce}
         if not self.verify_signature(data, x_signature):
-            logger.warning(
-                f"Signature check failed, data={data}, signature={x_signature}"
-            )
+            logger.warning("Signature check failed", event="auth.signature.rejected")
             return False
 
         return True

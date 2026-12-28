@@ -51,7 +51,7 @@ uv run --locked --all-extras --group dev python -m pytest -q tests/libs
 | oss | 公共入口无，阿里云加 oss2，S3 加 boto3、botocore | 具体实现加 concurrency | `get_storage_class` 后本地签名，使用结束 `await storage.close()` |
 | identity_provider | 无 | 微信实现加 http_client | 构造 `ExternalIdentityProfile`，微信模拟查询后 `await provider.close()` |
 | database | SQLAlchemy[asyncio]，SQLite 加 aiosqlite，PostgreSQL 加 asyncpg | ids、request_context、utils.json 和 timer | 用 `new_async_session_maker` 创建会话工厂，调用方管理事务和 [PostgreSQL 咨询锁](../../docs/development/lock_selection_guide.md#业务级事务互斥)，退出会话后 `await engine.dispose()` |
-| logger | loguru | lazy_proxy、request_context、utils.timer | 独立进程调用 `init_logger`，退出时 `await log.complete()` 后 `log.remove()`。初始化和移除均影响进程级 Loguru 处理器 |
+| logger | loguru | lazy_proxy、request_context、utils.timer | 独立进程使用 `init_logger()` 和 `await shutdown_logger()`，见[日志生命周期](#日志生命周期) |
 | utils | json 用 orjson，string 仅用标准库，grpc 用 grpcio，middleware 用 starlette | grpc 另需 logger | `orjson_dumps` 与 `orjson_loads` 往返，timer 和 float 仅用标准库 |
 | concurrency | anyio | 任务管理器另需 logger | `anyio_run_in_thread` 返回结果。使用管理器时先初始化日志，结束时 `await manager.shutdown()` |
 | http_client | anyio、httpx2 | logger | `AsyncHttpClient` 用异步上下文，发请求前初始化日志 |
@@ -69,6 +69,44 @@ uv run --locked --all-extras --group dev python -m pytest -q tests/libs
 | ids | 无 | 无 | `uuid7_unique_id()` |
 | lazy_proxy | 无 | 无 | `lazy_proxy(getter)` 延迟读取属性，目标对象由创建方管理 |
 | request_context | 无 | 无 | `scoped_values` 退出后恢复上下文 |
+
+## 日志生命周期
+
+由进程入口串行管理日志。先初始化，再启动业务任务。停止写入后关闭日志。
+其他模块从 `libs.logger` 导入 `logger`，在初始化前或关闭后访问代理会抛出 `RuntimeError`。
+
+```python
+import asyncio
+
+from libs.logger import LogFormat, init_logger, logger, shutdown_logger
+
+
+async def main() -> None:
+    init_logger(log_format=LogFormat.JSON, extra={"app": "sample"})
+    try:
+        logger.info("Application started")
+    finally:
+        await shutdown_logger()
+
+
+asyncio.run(main())
+```
+
+- `init_logger()` 默认使用 UTC、INFO、TEXT 和异步控制台。可以只写文件，也可显式关闭两个输出。
+  应用层的 `LogSettings` 另行要求至少一个输出目标。
+- 应用独占进程级 Loguru 配置。初始化和关闭会清空全部输出目标，包括其他代码添加的目标。
+  在入口串行操作，运行期间不支持动态或并发重配。业务模块不要自行添加或移除输出，也不要替换全局 patcher。
+- 参数预检失败时原配置不变。开始替换后，打开文件等操作失败会清理本次已添加的输出并抛出原异常，
+  不恢复旧配置。此时代理未初始化，入口应终止启动。
+- `is_logger_initialized()` 表示公共入口已成功初始化且尚未关闭，包括静默模式。
+  `LoggerHandler.setup()` 仅供引导阶段直接配置输出，不会初始化公共代理。
+- 独立服务使用 `await shutdown_logger()` 刷出队列、重置代理并移除输出。未初始化或重复关闭时无操作。
+  API 在启动失败和退出时的控制台策略见 [Uvicorn 日志接入](../../docs/logging/log_rotation.md#uvicorn-日志接入)。
+- 标准日志通过 `InterceptHandler(output_logger)` 转发。原始记录的名称写入 `logger_name`，
+  标准库调用方通过 `extra` 传入的自定义字段不参与转发。
+  同步调用支持 `stacklevel`。原调用帧已退出时，只能定位转发位置。
+- 单条事件优先使用命名参数，多条日志共享上下文时才使用 `bind()`。调用方应在传参前筛选字段。
+  格式示例、队列约束及事件含义见[结构化日志](../../docs/logging/log_rotation.md#调用方如何选择日志内容)。
 
 ## 重建拼音字典
 

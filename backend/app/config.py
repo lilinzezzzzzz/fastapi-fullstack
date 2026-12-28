@@ -128,6 +128,9 @@ class AppSettings(_ConfigModel):
 
 
 class LogSettings(_ConfigModel):
+    level: Literal[
+        "TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"
+    ] = "INFO"
     format: LogFormat
     base_dir: Path | None = None
     file_enabled: bool

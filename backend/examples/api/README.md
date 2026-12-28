@@ -15,9 +15,11 @@
 
 ```bash
 uv run --locked alembic -c examples/api/alembic.ini upgrade head
-uv run --locked uvicorn examples.api.app:create_demo_app --factory --lifespan on --host 127.0.0.1 --port 8001 --log-config entrypoints/uvicorn_logging.json
+uv run --locked uvicorn examples.api.app:create_demo_app --factory --lifespan on --host 127.0.0.1 --port 8001 \
+  --log-config entrypoints/uvicorn_logging.json --no-access-log
 ```
 
+示例沿用[核心日志策略](../../../docs/logging/log_rotation.md#uvicorn-日志接入)，默认关闭 Uvicorn 访问日志。
 默认仅绑定 loopback；文档入口沿用 `[app]` 的开关与路径配置，与 `debug` 独立。
 默认启用 `app.docs_enabled` 时可访问 `/docs`。示例请求：
 
