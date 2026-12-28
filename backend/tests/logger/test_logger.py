@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from loguru import logger as loguru_logger
 
+import libs.logger as logging_api
 from libs.logger import LogFormat, LoggerHandler
 
 # 全局变量用于存储测试期间的 manager 实例
@@ -341,3 +342,202 @@ def test_text_logging_keeps_exception_traceback(tmp_path):
     assert "unexpected error" in content
     assert "Traceback (most recent call last)" in content
     assert "RuntimeError: operation failed" in content
+
+
+@pytest.mark.asyncio
+async def test_shutdown_flushes_and_allows_new_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logging_api, "_logger", None)
+    assert not logging_api.is_logger_initialized()
+    await logging_api.shutdown_logger()
+    identity = {"app": "core", "environment": "local"}
+    output = logging_api.init_logger(
+        base_log_dir=tmp_path,
+        file_enabled=True,
+        console_enabled=False,
+        log_format=LogFormat.JSON,
+        extra=identity,
+    )
+    assert logging_api.is_logger_initialized()
+    identity["app"] = "changed"
+    logging_api.logger.bind(app="other", environment="other", trace_id="other").info(
+        "queued"
+    )
+    await logging_api.shutdown_logger()
+    await logging_api.shutdown_logger()
+    assert not logging_api.is_logger_initialized()
+    with pytest.raises(RuntimeError, match="not initialized"):
+        logging_api.logger.info("closed")
+    with pytest.raises(RuntimeError, match="not initialized"):
+        logging_api.get_logger_manager()
+    output.info("old handle")
+
+    logging_api.init_logger(
+        base_log_dir=tmp_path,
+        file_enabled=True,
+        console_enabled=False,
+        log_format=LogFormat.JSON,
+        extra={"app": "second"},
+    )
+    logging_api.logger.info("new")
+    await logging_api.shutdown_logger()
+    records = [
+        json.loads(line)["record"]
+        for line in (tmp_path / "app.log").read_text().splitlines()
+    ]
+    assert len(records) == 4
+    assert [r["message"] for r in records[1::2]] == ["queued", "new"]
+    assert all(
+        r["extra"] == {"app": "core", "environment": "local", "trace_id": "-"}
+        for r in records[:2]
+    )
+    assert all(r["extra"] == {"app": "second", "trace_id": "-"} for r in records[2:])
+
+
+@pytest.mark.parametrize("enqueue", [True, False])
+def test_failed_setup_clears_partial_outputs_and_allows_retry(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], enqueue: bool
+) -> None:
+    output = logging_api.init_logger(
+        log_format=LogFormat.JSON, enqueue=enqueue, extra={"app": "old"}
+    )
+    output.complete()
+    capsys.readouterr()
+    (tmp_path / "app.log").mkdir()
+    with pytest.raises(IsADirectoryError):
+        logging_api.init_logger(
+            file_enabled=True,
+            base_log_dir=tmp_path,
+            enqueue=enqueue,
+            extra={"app": "failed"},
+        )
+    assert not logging_api.is_logger_initialized()
+    with pytest.raises(RuntimeError, match="not initialized"):
+        logging_api.logger.info("not ready")
+    with pytest.raises(RuntimeError, match="not initialized"):
+        logging_api.get_logger_manager()
+    output.info("neither old nor partial")
+    output.complete()
+    assert not capsys.readouterr().err
+
+    logging_api.init_logger(log_format=LogFormat.JSON, enqueue=enqueue)
+    logging_api.logger.info("recovered")
+    output.complete()
+    records = [
+        json.loads(line)["record"] for line in capsys.readouterr().err.splitlines()
+    ]
+    assert len(records) == 2 and records[-1]["message"] == "recovered"
+    assert all("app" not in record["extra"] for record in records)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"level": "NOT_A_LEVEL"},
+        {"log_format": "typo"},
+        {"timezone": "Not/A_Timezone"},
+        {"file_enabled": True},
+    ],
+)
+def test_invalid_config_preserves_existing_sinks(options: dict[str, object]) -> None:
+    messages: list[str] = []
+    loguru_logger.add(lambda message: messages.append(message.record["message"]))
+    with pytest.raises(ValueError):
+        logging_api.init_logger(**options)
+    assert not logging_api.is_logger_initialized()
+    loguru_logger.warning("still active")
+    assert messages == ["still active"]
+
+
+def test_text_redirect_has_no_terminal_escapes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logging_api.init_logger(enqueue=False)
+    logging_api.logger.info("plain")
+    text = capsys.readouterr().err
+    assert "plain" in text
+    assert chr(27) not in text
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"file_enabled": "false"},
+        {"console_enabled": "false"},
+        {"enqueue": "false"},
+        {"extra": {1: "not a field name"}},
+    ],
+)
+def test_logger_rejects_invalid_runtime_types(options: dict[str, object]) -> None:
+    with pytest.raises(TypeError):
+        logging_api.init_logger(**options)
+    assert not logging_api.is_logger_initialized()
+
+
+@pytest.mark.asyncio
+async def test_shutdown_releases_sinks_even_when_flush_fails(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = logging_api.init_logger(enqueue=False)
+    capsys.readouterr()
+
+    async def fail() -> None:
+        raise RuntimeError("flush failed")
+
+    with monkeypatch.context() as patcher:
+        patcher.setattr(output, "complete", fail)
+        with pytest.raises(RuntimeError, match="flush failed"):
+            await logging_api.shutdown_logger()
+    assert not logging_api.is_logger_initialized()
+    output.info("after failed flush")
+    assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("log_format", [LogFormat.TEXT, LogFormat.JSON])
+def test_named_arguments_keep_text_and_typed_fields(
+    capsys: pytest.CaptureFixture[str], log_format: LogFormat
+) -> None:
+    log = logging_api.init_logger(log_format=log_format, enqueue=True)
+    log.info(
+        "User {user_id} logged in successfully",
+        user_id="test-{literal}",
+        event="auth.login.succeeded",
+        elapsed_ms=3.25,
+    )
+    log.complete()
+    line = capsys.readouterr().err.splitlines()[-1]
+    message = "User test-{literal} logged in successfully"
+    if log_format == LogFormat.TEXT:
+        assert line.endswith(message)
+        assert "auth.login.succeeded" not in line and "elapsed_ms" not in line
+    else:
+        record = json.loads(line)["record"]
+        assert record["message"] == message
+        assert record["extra"] == {
+            "trace_id": "-",
+            "user_id": "test-{literal}",
+            "event": "auth.login.succeeded",
+            "elapsed_ms": 3.25,
+        }
+
+
+def test_initialization_replaces_existing_outputs_without_duplicates(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    external: list[str] = []
+    loguru_logger.add(lambda msg: external.append(str(msg)))
+    logging_api.init_logger(enqueue=False)
+    logging_api.init_logger(enqueue=False)
+    logging_api.logger.info("only once")
+    assert capsys.readouterr().err.count("only once") == 1
+    assert not external
+
+
+@pytest.mark.parametrize("key", ["logger_name", "event", "trace_id"])
+def test_reserved_global_field_does_not_replace_active_config(key: str) -> None:
+    logging_api.init_logger(enqueue=False)
+    previous = logging_api.get_logger_manager()
+    with pytest.raises(ValueError, match=key):
+        logging_api.init_logger(extra={key: "global"})
+    assert logging_api.get_logger_manager() is previous

@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from app.middlewares.endpoint_guard import (
     parse_endpoint_guard_rules,
 )
 from app.middlewares.recorder import ASGIRecordMiddleware
+from libs.logger import LogFormat, init_logger
 from libs.utils.json import orjson_dumps
 
 
@@ -97,7 +99,10 @@ def _build_app(
 
 
 @pytest.mark.asyncio
-async def test_endpoint_guard_blocks_exact_match_and_keeps_response_envelope() -> None:
+async def test_endpoint_guard_blocks_exact_match_and_keeps_response_envelope(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    init_logger(log_format=LogFormat.JSON, enqueue=False)
     provider = FakeRuleProvider(
         [
             _rule(
@@ -117,6 +122,18 @@ async def test_endpoint_guard_blocks_exact_match_and_keeps_response_envelope() -
     assert response.status_code == 200
     assert response.json()["code"] == errors.EndpointDisabled.code
     assert "接口已临时关闭" in response.json()["message"]
+    logs = capsys.readouterr().err
+    assert "rule_id=rule-1" in logs and "incident-test" not in logs
+    records = [json.loads(line)["record"] for line in logs.splitlines()]
+    events = [r for r in records if "event" in r["extra"]]
+    assert [r["extra"]["event"] for r in events] == [
+        "http.guard.blocked",
+        "http.business_exception",
+        "http.request.completed",
+    ]
+    assert events[-1]["level"]["name"] == "INFO"
+    assert events[-1]["extra"]["status_code"] == 200
+    assert len({r["extra"]["trace_id"] for r in events}) == 1
     assert provider.calls == 1
     assert state.handler_calls == 0
 
@@ -300,9 +317,10 @@ async def test_redis_rule_provider_fail_open_without_last_good_rules() -> None:
 
 
 @pytest.mark.asyncio
-async def test_redis_rule_provider_raises_when_fail_closed_without_last_good_rules() -> (
-    None
-):
+async def test_redis_rule_provider_raises_when_fail_closed_without_last_good_rules(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    init_logger(enqueue=False)
     cache = FakeEndpointGuardCache([RuntimeError("redis down")])
     provider = RedisEndpointGuardRuleProvider(
         cache=cache,
@@ -313,6 +331,8 @@ async def test_redis_rule_provider_raises_when_fail_closed_without_last_good_rul
 
     with pytest.raises(EndpointGuardProviderError):
         await provider.get_rules()
+    logs = capsys.readouterr().err
+    assert "RuntimeError" in logs and "redis down" not in logs
 
 
 def test_parse_endpoint_guard_rules_validates_payload() -> None:

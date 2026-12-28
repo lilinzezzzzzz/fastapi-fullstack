@@ -49,6 +49,7 @@ def isolate_logging() -> Generator[None]:
         finally:
             logger.complete()
             logger.remove()
+            logger.configure(extra={}, patcher=lambda record: None)
 
 
 @pytest.fixture(autouse=True)

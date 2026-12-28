@@ -1,7 +1,7 @@
 BACKEND := ./scripts/backend
 DEV_DEPS := --locked --all-extras --group dev
 RUN := $(BACKEND) run $(DEV_DEPS)
-API := $(RUN) uvicorn entrypoints.api:app --lifespan on --host 127.0.0.1 --port 8000 --log-config entrypoints/uvicorn_logging.json
+API := $(RUN) uvicorn entrypoints.api:app --lifespan on --host 127.0.0.1 --port 8000 --log-config entrypoints/uvicorn_logging.json --no-access-log
 CORE_TESTS := tests/api tests/config tests/infra tests/lifecycle tests/logger tests/middlewares \
               tests/orm tests/security tests/services tests/tracing $(patsubst backend/%,%,$(wildcard backend/tests/test*.py)) tests/architecture
 

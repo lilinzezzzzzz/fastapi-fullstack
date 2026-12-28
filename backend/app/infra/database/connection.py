@@ -5,7 +5,9 @@ import builtins
 import time
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager
+from functools import partial
 from pathlib import Path
+from typing import Literal
 
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
@@ -66,7 +68,7 @@ def init_async_db() -> None:
     )
 
     # 2. 注册主库 SQL 监控事件
-    _register_event_listeners(_engine)
+    _register_event_listeners(_engine, role="primary")
 
     # 3. 创建主库 SessionMaker
     _session_maker = new_async_session_maker(engine=_engine)
@@ -87,7 +89,7 @@ def init_async_db() -> None:
             json_serializer=orjson_dumps,
             json_deserializer=orjson_loads,
         )
-        _register_event_listeners(_read_engine)
+        _register_event_listeners(_read_engine, role="replica")
         _read_session_maker = new_async_session_maker(engine=_read_engine)
         logger.success("Read Replica Database connection initialized successfully.")
 
@@ -228,10 +230,17 @@ async def _session_scope(
 # ---------------------- 3. SQL 监控逻辑 (私有) ----------------------
 
 
-def _register_event_listeners(engine: AsyncEngine):
+type DatabaseRole = Literal["primary", "replica"]
+
+
+def _register_event_listeners(engine: AsyncEngine, *, role: DatabaseRole) -> None:
     """注册 SQLAlchemy 事件监听"""
     event.listen(engine.sync_engine, "before_cursor_execute", _before_cursor_execute)
-    event.listen(engine.sync_engine, "after_cursor_execute", _after_cursor_execute)
+    event.listen(
+        engine.sync_engine,
+        "after_cursor_execute",
+        partial(_after_cursor_execute, role=role),
+    )
 
 
 def _before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
@@ -246,11 +255,22 @@ def _after_cursor_execute(
     parameters: object,
     context: object,
     executemany: bool,
+    *,
+    role: DatabaseRole,
 ) -> None:
     started = getattr(context, "query_start_time", None)
     if started is None:
         return
 
     elapsed = time.perf_counter() - started
-    if elapsed > settings.db.slow_query_threshold_seconds:
-        logger.warning(f"SLOW SQL ({elapsed:.4f}s)")
+    threshold = settings.db.slow_query_threshold_seconds
+    if elapsed > threshold:
+        logger.warning(
+            "SLOW SQL ({:.4f}s)",
+            elapsed,
+            event="database.slow_query",
+            database_role=role,
+            elapsed_ms=round(elapsed * 1000, 2),
+            threshold_ms=threshold * 1000,
+            executemany=executemany,
+        )

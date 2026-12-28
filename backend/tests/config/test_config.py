@@ -78,6 +78,7 @@ _FIELD_PATHS: dict[str, tuple[str, str]] = {
     "APP_DOCS_PATH": ("app", "docs_path"),
     "APP_REDOC_PATH": ("app", "redoc_path"),
     "APP_OPENAPI_PATH": ("app", "openapi_path"),
+    "LOG_LEVEL": ("log", "level"),
     "LOG_FORMAT": ("log", "format"),
     "LOG_BASE_DIR": ("log", "base_dir"),
     "LOG_FILE_ENABLED": ("log", "file_enabled"),
@@ -728,9 +729,35 @@ def test_log_output_config_values_are_loaded(tmp_path: Path) -> None:
     settings = _new_settings(env_path, secrets_path)
 
     assert settings.log.base_dir == Path("/var/log/agent-backend")
+    assert settings.log.level == "INFO"
     assert settings.log.file_enabled is False
     assert settings.log.console_enabled is True
     assert settings.log.sql_statements_enabled is False
+
+
+@pytest.mark.parametrize(
+    "level", ["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"]
+)
+def test_configured_log_levels(tmp_path: Path, level: str) -> None:
+    values = _base_env_values()
+    values["LOG_LEVEL"] = level
+    config = tmp_path / "app.toml"
+    secrets = tmp_path / ".secrets"
+    _write_app_config(config, values)
+    _write_env_file(secrets, _secret_values())
+    assert _new_settings(config, secrets).log.level == level
+
+
+def test_invalid_log_level_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="level"):
+        LogSettings.model_validate(
+            {
+                "level": "VERBOSE",
+                "format": "json",
+                "console_enabled": True,
+                "file_enabled": False,
+            }
+        )
 
 
 def test_database_settings_reject_removed_echo_field() -> None:

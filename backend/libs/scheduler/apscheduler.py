@@ -75,8 +75,12 @@ class ApsSchedulerManager:
             self._scheduler.start()
             self._started = True
         except Exception as e:
-            logger.critical(f"Failed to start APScheduler: {e}")
-            raise e
+            logger.critical(
+                "Failed to start APScheduler, type={error_type}",
+                event="scheduler.start.failed",
+                error_type=type(e).__name__,
+            )
+            raise
 
         # 2. 再加载积压的任务 (防止 start 失败导致任务丢失，或 start 过程中事件循环未就绪)
         while self._pending_jobs:
@@ -84,7 +88,12 @@ class ApsSchedulerManager:
             try:
                 self._add_job_internal(func, *args, **kwargs)
             except Exception as e:
-                logger.error(f"Failed to load pending job {kwargs.get('id')}: {e}")
+                logger.error(
+                    "Failed to load pending job {job_id}, type={error_type}",
+                    event="scheduler.job.load_failed",
+                    job_id=kwargs.get("id"),
+                    error_type=type(e).__name__,
+                )
 
         logger.info("APScheduler started successfully.")
 
@@ -97,7 +106,11 @@ class ApsSchedulerManager:
         try:
             self._scheduler.shutdown(wait=wait)
         except Exception as e:
-            logger.error(f"Error during APScheduler shutdown: {e}")
+            logger.error(
+                "Error during APScheduler shutdown, type={error_type}",
+                event="scheduler.shutdown.failed",
+                error_type=type(e).__name__,
+            )
         finally:
             self._started = False
             logger.info("APScheduler stopped.")
@@ -112,7 +125,11 @@ class ApsSchedulerManager:
 
         job = self._scheduler.add_job(func, *args, **kwargs)
         logger.info(
-            f"Job added: id={job.id} trigger={job.trigger} next_run={job.next_run_time}"
+            "Job added: id={job_id} trigger={trigger} next_run={next_run}",
+            event="scheduler.job.added",
+            job_id=job.id,
+            trigger=str(job.trigger),
+            next_run=job.next_run_time.isoformat() if job.next_run_time else None,
         )
         return job
 
@@ -133,7 +150,11 @@ class ApsSchedulerManager:
             self._add_job_internal(func, **kwargs)
         else:
             self._pending_jobs.append((func, (), kwargs))
-            logger.info(f"Job registered (pending): id={job_id}")
+            logger.info(
+                "Job registered (pending): id={job_id}",
+                event="scheduler.job.pending",
+                job_id=job_id,
+            )
 
         return job_id
 
@@ -225,24 +246,38 @@ class ApsSchedulerManager:
         """移除任务（静默处理不存在的情况）"""
         try:
             self._scheduler.remove_job(job_id)
-            logger.info(f"Removed job: id={job_id}")
+            logger.info(
+                "Removed job: id={job_id}", event="scheduler.job.removed", job_id=job_id
+            )
         except Exception as e:
             logger.warning(
-                f"Attempted to remove non-existent job: {job_id}, error: {e}"
+                "Failed to remove job: {job_id}, type={error_type}",
+                event="scheduler.job.remove_failed",
+                job_id=job_id,
+                error_type=type(e).__name__,
             )
 
     def pause_job(self, job_id: str) -> None:
         self._scheduler.pause_job(job_id)
-        logger.info(f"Paused job: id={job_id}")
+        logger.info(
+            "Paused job: id={job_id}", event="scheduler.job.paused", job_id=job_id
+        )
 
     def resume_job(self, job_id: str) -> None:
         self._scheduler.resume_job(job_id)
-        logger.info(f"Resumed job: id={job_id}")
+        logger.info(
+            "Resumed job: id={job_id}", event="scheduler.job.resumed", job_id=job_id
+        )
 
     def modify_job(self, job_id: str, **changes) -> None:
         """修改运行中任务的属性"""
         self._scheduler.modify_job(job_id, **changes)
-        logger.info(f"Modified job: id={job_id}, changes={changes}")
+        logger.info(
+            "Modified job: id={job_id}, field_count={field_count}",
+            event="scheduler.job.modified",
+            job_id=job_id,
+            field_count=len(changes),
+        )
 
 
 # ------------------------- 用法示例 -------------------------

@@ -172,18 +172,22 @@ API 启动前只读核对 PostgreSQL 主库 revision，未登记或与代码 hea
 
 ```bash
 uv run uvicorn entrypoints.api:app --lifespan on --reload --host 127.0.0.1 --port 8000 \
-  --log-config entrypoints/uvicorn_logging.json
+  --log-config entrypoints/uvicorn_logging.json --no-access-log
 ```
 
 非热重载模式：
 
 ```bash
 uv run uvicorn entrypoints.api:app --lifespan on --host 127.0.0.1 --port 8000 \
-  --log-config entrypoints/uvicorn_logging.json
+  --log-config entrypoints/uvicorn_logging.json --no-access-log
 ```
 
-`--log-config` 在引导和退出阶段使用同步 JSON 控制台，应用运行中使用目标日志配置，
-reload 父进程不读取应用配置；详见[日志部署文档](../docs/logging/log_rotation.md#uvicorn-日志接入)。
+`make dev`、`make run` 和容器入口默认使用 `--no-access-log`。应用在 INFO 记录请求完成事件，
+将 `[log].level` 调为 `"DEBUG"` 可查看请求开始事件。需要 Uvicorn 访问日志时，将上面命令的
+`--no-access-log` 改为 `--access-log`。
+
+`--log-config` 在引导和退出阶段使用同步 JSON 控制台，应用运行中使用目标日志配置。
+reload 父进程不读取应用配置。详见[日志部署文档](../docs/logging/log_rotation.md#uvicorn-日志接入)。
 
 开发模板的 `[app]` 配置提供以下入口，无需开启 `debug`：
 

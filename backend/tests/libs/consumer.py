@@ -309,16 +309,23 @@ async def database() -> None:
 
 
 async def logger() -> None:
-    from libs.logger import LogFormat, init_logger
+    from libs.logger import (
+        LogFormat,
+        init_logger,
+        is_logger_initialized,
+        shutdown_logger,
+    )
 
     output = io.StringIO()
     with redirect_stderr(output):
-        log = init_logger(log_format=LogFormat.JSON, enqueue=False)
+        assert not is_logger_initialized()
+        log = init_logger(log_format=LogFormat.JSON)
         try:
+            assert is_logger_initialized()
             log.info("sample")
-            await log.complete()
         finally:
-            log.remove()
+            await shutdown_logger()
+        assert not is_logger_initialized()
         log.info("after removal")
     messages = [
         json.loads(line)["record"]["message"] for line in output.getvalue().splitlines()

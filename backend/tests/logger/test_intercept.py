@@ -111,3 +111,26 @@ def test_intercept_respects_sink_level(
     assert records == [
         json.loads(line) for line in capsys.readouterr().err.splitlines()
     ]
+
+
+def test_intercept_respects_stacklevel_and_ignores_custom_fields() -> None:
+    records: list[dict[str, Any]] = []
+    logger.add(lambda message: records.append(message.record))
+    source = logging.Logger("standard.wrapper")
+    source.addHandler(InterceptHandler(logger))
+
+    def wrapper() -> None:
+        source.warning(
+            "from wrapper",
+            stacklevel=2,
+            extra={"job_id": 42, "logger_name": "other", "ignored": "unused"},
+        )
+
+    expected_line = sys._getframe().f_lineno + 1
+    wrapper()
+    assert len(records) == 1
+    assert records[0]["line"] == expected_line
+    assert records[0]["function"] == sys._getframe().f_code.co_name
+    assert records[0]["extra"]["logger_name"] == "standard.wrapper"
+    assert "job_id" not in records[0]["extra"]
+    assert "ignored" not in records[0]["extra"]

@@ -97,7 +97,9 @@ class RedisEndpointGuardRuleProvider:
             return rules
         except Exception as exc:
             logger.error(
-                f"Failed to load endpoint guard rules from Redis, key={self._redis_key}, error={exc!r}"
+                "Failed to load endpoint guard rules from Redis, type={error_type}",
+                event="http.guard.load_failed",
+                error_type=type(exc).__name__,
             )
             if self._has_last_good:
                 return self._cached_rules
@@ -189,8 +191,11 @@ class ASGIEndpointGuardMiddleware:
         guard_ctx: _EndpointGuardContext, rule: EndpointGuardRule
     ) -> None:
         logger.warning(
-            f"Endpoint blocked, method={guard_ctx.method}, path={guard_ctx.path}, "
-            f"rule_id={rule.id}, reason={rule.reason}"
+            "Endpoint blocked, method={method}, path={path}, rule_id={rule_id}",
+            event="http.guard.blocked",
+            method=guard_ctx.method,
+            path=guard_ctx.path,
+            rule_id=rule.id,
         )
         raise AppException(_error_for_rule(rule), message=_message_for_rule(rule))
 

@@ -1,5 +1,6 @@
 """SQL 参数保护和数据库版本检查，不连接外部服务。"""
 
+import json
 import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -36,9 +37,17 @@ def test_slow_query_must_exceed_configured_threshold(
     )
     context = SimpleNamespace(query_start_time=0.0)
     database_module._after_cursor_execute(
-        MagicMock(), None, "SELECT 1", (), context, False
+        MagicMock(), None, "SELECT 1", (), context, False, role="primary"
     )
     assert logger_mock.warning.call_count == int(warn)
+    if warn:
+        assert logger_mock.warning.call_args.kwargs == {
+            "event": "database.slow_query",
+            "database_role": "primary",
+            "elapsed_ms": 375.0,
+            "threshold_ms": 250.0,
+            "executemany": False,
+        }
     logger_mock.info.assert_not_called()
 
 
@@ -60,10 +69,10 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
         SimpleNamespace(debug=not slow, db=db),
     )
     messages: list[str] = []
-    sink = logger.add(lambda message: messages.append(str(message)))
+    sink = logger.add(lambda message: messages.append(str(message)), serialize=True)
     caplog.set_level(logging.INFO, logger="sqlalchemy.engine")
     engine = new_async_engine(database_uri="sqlite+aiosqlite:///:memory:", echo=False)
-    database_module._register_event_listeners(engine)
+    database_module._register_event_listeners(engine, role="replica")
     secret = "synthetic-private-value-7821"
     try:
         async with engine.begin() as connection:
@@ -86,6 +95,14 @@ async def test_sql_logs_hide_bound_values_and_keep_timing(
     output = "\n".join(messages)
     assert secret not in output
     assert ("SLOW SQL (" in output) is slow
+    records = [json.loads(line)["record"]["extra"] for line in messages]
+    warnings = [r for r in records if r.get("event") == "database.slow_query"]
+    assert bool(warnings) is slow
+    for extra in warnings:
+        assert extra["database_role"] == "replica"
+        assert extra["threshold_ms"] == 0
+        assert isinstance(extra["elapsed_ms"], float)
+        assert extra["executemany"] is False
     assert "INSERT INTO items VALUES (?)" not in output
     assert "INSERT INTO items VALUES (?)" in caplog.text
     assert secret not in caplog.text

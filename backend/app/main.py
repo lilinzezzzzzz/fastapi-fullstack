@@ -4,7 +4,6 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontext
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from opentelemetry.trace import Tracer, TracerProvider
 from opentelemetry.util.types import Attributes
@@ -13,7 +12,6 @@ from starlette.routing import BaseRoute, Match, Route
 from starlette.types import Scope
 
 from app.config import Settings, init_settings, reset_settings
-from app.core import AppException
 from app.infra.database import (
     check_database_head,
     check_database_revision,
@@ -22,7 +20,11 @@ from app.infra.database import (
     init_async_db,
 )
 from app.infra.lifecycle import close_resources
-from app.infra.logging import complete_api_logging, intercept_sql_statements
+from app.infra.logging import (
+    complete_api_logging,
+    intercept_sql_statements,
+    restore_uvicorn_console,
+)
 from app.infra.redis import close_async_redis, get_redis, init_async_redis
 from app.infra.signature import (
     init_signature_auth_handler,
@@ -169,10 +171,10 @@ def register_health(app: FastAPI) -> None:
 
 
 def register_exception(app: FastAPI):
-    from app.middlewares.exceptions import request_exception_handler
+    from app.middlewares.exceptions import HANDLED_EXCEPTIONS, request_exception_handler
 
-    app.add_exception_handler(AppException, request_exception_handler)
-    app.add_exception_handler(RequestValidationError, request_exception_handler)
+    for error_type in HANDLED_EXCEPTIONS:
+        app.add_exception_handler(error_type, request_exception_handler)
 
 
 def register_middleware(app: FastAPI) -> None:
@@ -227,17 +229,23 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     init_settings(settings)
     cleanup = AsyncExitStack()
     cleanup.callback(reset_settings)
-    cleanup.push_async_callback(complete_api_logging)
     try:
-        output_logger = init_logger(
-            log_format=settings.log.format,
-            base_log_dir=settings.log.base_dir,
-            file_enabled=settings.log.file_enabled,
-            console_enabled=settings.log.console_enabled,
-        )
-        logger.configure(
-            extra={"app": settings.app.name, "environment": settings.app.environment}
-        )
+        try:
+            output_logger = init_logger(
+                level=settings.log.level,
+                log_format=settings.log.format,
+                base_log_dir=settings.log.base_dir,
+                file_enabled=settings.log.file_enabled,
+                console_enabled=settings.log.console_enabled,
+                extra={
+                    "app": settings.app.name,
+                    "environment": settings.app.environment,
+                },
+            )
+        except Exception as exc:
+            restore_uvicorn_console(exc)
+            raise
+        cleanup.push_async_callback(complete_api_logging)
         if settings.log.sql_statements_enabled:
             cleanup.enter_context(intercept_sql_statements(output_logger))
         init_tracing(

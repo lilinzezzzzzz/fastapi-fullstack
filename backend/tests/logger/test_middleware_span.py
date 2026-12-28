@@ -10,7 +10,7 @@ from uuid import UUID
 import anyio
 import pytest
 import pytest_asyncio
-from fastapi import BackgroundTasks, Depends, FastAPI, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from httpx2 import ASGITransport, AsyncClient, Response
 from loguru import logger as loguru_logger
@@ -209,6 +209,13 @@ def _build_app(
     async def validated_request(value: int) -> dict[str, int]:
         return {"value": value}
 
+    router = APIRouter(prefix="/items")
+
+    @router.get("/{item_id}")
+    async def item(item_id: int) -> int:
+        return item_id
+
+    app.include_router(router, prefix="/v1")
     return app
 
 
@@ -229,23 +236,43 @@ def _find_record(records: list[dict[str, Any]], message: str) -> dict[str, Any]:
     raise AssertionError(f"record not found for message={message}")
 
 
-def _find_record_prefix(
-    records: list[dict[str, Any]],
-    prefix: str,
-) -> dict[str, Any]:
-    for record in records:
-        message = record.get("message")
-        if isinstance(message, str) and message.startswith(prefix):
-            return record
-    raise AssertionError(f"record not found for prefix={prefix}")
+def _event(records: list[dict[str, Any]], event: str) -> dict[str, Any]:
+    matches = [r for r in records if r["extra"].get("event") == event]
+    assert len(matches) == 1, event
+    return matches[0]
+
+
+def _terminal(records: list[dict[str, Any]], event: str, path: str) -> dict[str, Any]:
+    outcomes = [
+        r
+        for r in records
+        if r["extra"].get("event")
+        in {"http.request.completed", "http.request.cancelled", "http.request.failed"}
+    ]
+    assert len(outcomes) == 1
+    record = outcomes[0]
+    expected_level = "ERROR" if event == "http.request.failed" else "INFO"
+    assert record["level"]["name"] == expected_level
+    assert f"path={path}," in record["message"]
+    assert "route=" not in record["message"]
+    result = record["extra"]
+    assert result["path"] == path
+    assert "route" not in result
+    assert result["event"] == event
+    assert result["method"] == "GET"
+    assert isinstance(result["elapsed_ms"], float) and result["elapsed_ms"] >= 0
+    return result
 
 
 @pytest.fixture
-def configured_logger(tmp_path: Path) -> Generator[Path]:
+def configured_logger(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> Generator[Path]:
     previous_logger = logger_module._logger
     previous_manager = logger_module._logger_manager
     base_log_dir = tmp_path / "logs"
     init_logger(
+        level=getattr(request, "param", "INFO"),
         base_log_dir=base_log_dir,
         log_format=LogFormat.JSON,
         enqueue=False,
@@ -320,6 +347,7 @@ async def middleware_client(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("configured_logger", ["DEBUG"], indirect=True)
 @pytest.mark.parametrize(
     ("path", "headers", "handler_message"),
     [
@@ -356,7 +384,9 @@ async def test_request_and_route_auth_create_expected_spans(
     headers: dict[str, str],
     handler_message: str,
 ) -> None:
-    response = await middleware_client.get(path, headers=headers)
+    response = await middleware_client.get(
+        path, headers=headers, params={"query": "private-marker"}
+    )
     expected_trace_id = headers["traceparent"].split("-")[1]
     assert response.status_code == 200
     assert _response_trace_id(response) == expected_trace_id
@@ -376,13 +406,20 @@ async def test_request_and_route_auth_create_expected_spans(
 
     loguru_logger.complete()
     records = _read_json_records(configured_logger)
+    assert "private-marker" not in str(records)
     handler_record = _find_record(records, handler_message)
-    access_record = _find_record_prefix(records, "access log,")
-    response_record = _find_record_prefix(records, "response log,")
+    access_record = _event(records, "http.request.started")
+    assert access_record["level"]["name"] == "DEBUG"
+    assert access_record["message"].startswith("access log,")
+    assert access_record["extra"]["path"] == path
+    assert access_record["extra"]["trace_id"] == expected_trace_id
+    result = _terminal(records, "http.request.completed", path)
+    assert result["trace_id"] == expected_trace_id
+    assert result["status_code"] == 200
     assert handler_record["extra"]["trace_id"] == expected_trace_id
     assert "span_id" not in handler_record["extra"]
     assert "span_id" not in access_record["extra"]
-    assert "span_id" not in response_record["extra"]
+    assert "span_id" not in result
 
 
 @pytest.mark.asyncio
@@ -410,7 +447,8 @@ async def test_missing_token_marks_native_dependency_and_request_spans_as_error(
 
     loguru_logger.complete()
     records = _read_json_records(configured_logger)
-    exception_record = _find_record_prefix(records, "Business exception,")
+    exception_record = _event(records, "http.business_exception")
+    assert exception_record["extra"]["error_code"] == errors.Unauthorized.code
     assert exception_record["extra"]["trace_id"] == _MISSING_TOKEN_TRACE_ID
     assert "span_id" not in exception_record["extra"]
 
@@ -470,6 +508,20 @@ async def test_expected_errors_use_fastapi_handlers_and_keep_request_correlation
     assert _response_trace_id(response) == _PUBLIC_TRACE_ID
     assert handled_trace_ids == [_PUBLIC_TRACE_ID]
     fallback.assert_not_called()
+    records = _read_json_records(configured_logger)
+    event = (
+        "http.business_exception"
+        if exception_type is AppException
+        else "http.validation_failed"
+    )
+    extra = _event(records, event)["extra"]
+    assert extra["error_code"] == expected_code
+    assert extra["error_type"] == exception_type.__name__
+    if exception_type is RequestValidationError:
+        assert extra["error_count"] == 1
+    result = _terminal(records, "http.request.completed", path.partition("?")[0])
+    assert result["status_code"] == 200
+    assert extra["trace_id"] == result["trace_id"] == _PUBLIC_TRACE_ID
     roots = [
         span
         for span in tracing_runtime.get_finished_spans()
@@ -816,6 +868,11 @@ async def test_cancelled_requests_restore_caller_and_request_contexts(
             with pytest.raises(LookupError):
                 patched_request_context.get_trace_id()
 
+    result = _terminal(
+        _read_json_records(configured_logger), "http.request.cancelled", "/cancel"
+    )
+    assert result["status_code"] is None
+    assert result["trace_id"] == _PUBLIC_TRACE_ID
     roots = [
         span
         for span in tracing_runtime.get_finished_spans()
@@ -1018,6 +1075,13 @@ async def test_unhandled_exception_emits_otel_log_when_enabled(
     assert response.status_code == 200
     assert response.json()["code"] == errors.InternalServerError.code
     response_trace_id = _response_trace_id(response)
+    records = _read_json_records(configured_logger)
+    failure = _event(records, "http.unexpected_exception")["extra"]
+    assert failure["error_type"] == "RuntimeError"
+    result = _terminal(records, "http.request.failed", "/boom")
+    assert failure["trace_id"] == result["trace_id"] == response_trace_id
+    assert result["status_code"] == 200
+    assert "kaboom" not in str(records)
     if with_parent:
         assert response_trace_id == _PUBLIC_TRACE_ID
     roots = [
@@ -1097,6 +1161,13 @@ async def test_stream_failure_does_not_start_a_second_response_and_clears_contex
     ]
     assert messages[1]["body"] == b"partial"
     assert messages[1]["more_body"] is True
+    records = _read_json_records(configured_logger)
+    result = _terminal(records, "http.request.failed", "/stream")
+    assert result["status_code"] == 200
+    assert (
+        _event(records, "http.response.already_started")["extra"]["trace_id"]
+        == result["trace_id"]
+    )
     roots = [
         span
         for span in tracing_runtime.get_finished_spans()
@@ -1105,3 +1176,44 @@ async def test_stream_failure_does_not_start_a_second_response_and_clears_contex
     assert len(roots) == (1 if tracing else 0)
     if tracing:
         assert roots[0].status.status_code is StatusCode.ERROR
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path,status", [("/v1/items/13", 200), ("/missing", 404)])
+async def test_request_logs_use_actual_path_without_query(
+    middleware_client: AsyncClient,
+    configured_logger: Path,
+    path: str,
+    status: int,
+) -> None:
+    response = await middleware_client.get(path, params={"query": "private-marker"})
+    records = _read_json_records(configured_logger)
+    assert "private-marker" not in str(records)
+    assert not any(r["extra"].get("event") == "http.request.started" for r in records)
+    finish = _terminal(records, "http.request.completed", path)
+    assert finish["status_code"] == response.status_code == status
+    assert finish["trace_id"] == _response_trace_id(response)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured_logger", ["DEBUG"], indirect=True)
+async def test_request_logs_share_path_while_server_span_keeps_template(
+    middleware_client: AsyncClient,
+    configured_logger: Path,
+    tracing_runtime: InMemorySpanExporter,
+) -> None:
+    path = "/v1/items/42"
+    response = await middleware_client.get(path, params={"query": "private-marker"})
+    records = _read_json_records(configured_logger)
+    assert "private-marker" not in str(records)
+    start = _event(records, "http.request.started")["extra"]
+    finish = _terminal(records, "http.request.completed", path)
+    assert start["path"] == finish["path"] == path
+    assert "route" not in start
+    assert start["trace_id"] == finish["trace_id"] == _response_trace_id(response)
+    spans = [
+        s for s in tracing_runtime.get_finished_spans() if s.kind is SpanKind.SERVER
+    ]
+    assert len(spans) == 1
+    assert spans[0].name == "GET /v1/items/{item_id}"
+    assert f"{spans[0].context.trace_id:032x}" == finish["trace_id"]

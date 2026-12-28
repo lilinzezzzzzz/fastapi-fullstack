@@ -22,5 +22,5 @@ exec python -m uvicorn entrypoints.api:app \
   --loop uvloop \
   --http httptools \
   --log-config entrypoints/uvicorn_logging.json \
-  --access-log \
+  --no-access-log \
   "$@"

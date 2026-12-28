@@ -25,10 +25,18 @@ def _auth_storage() -> Generator[None]:
     try:
         yield
     except RedisOperationError as exc:
-        logger.error(f"Session storage failed: {type(exc).__name__}")
+        logger.error(
+            "Session storage failed: {error_type}",
+            event="auth.session_storage.failed",
+            error_type=type(exc).__name__,
+        )
         raise AppException(errors.ServiceUnavailable, "会话暂不可用") from None
     except (SQLAlchemyError, PostgresError, OSError) as exc:
-        logger.error(f"User storage failed: {type(exc).__name__}")
+        logger.error(
+            "User storage failed: {error_type}",
+            event="auth.user_storage.failed",
+            error_type=type(exc).__name__,
+        )
         raise AppException(errors.ServiceUnavailable, "用户资料暂不可用") from None
 
 
@@ -80,7 +88,11 @@ class AuthService:
 
         result = await self.issue_session(user)
 
-        logger.info(f"User {user.id} logged in successfully")
+        logger.info(
+            "User {user_id} logged in successfully",
+            event="auth.login.succeeded",
+            user_id=str(user.id),
+        )
         return result
 
     async def register(
@@ -111,12 +123,20 @@ class AuthService:
         except AppException:
             raise
         except Exception as exc:
-            logger.error(f"Register user failed: {type(exc).__name__}")
+            logger.error(
+                "Register user failed: {error_type}",
+                event="auth.registration.failed",
+                error_type=type(exc).__name__,
+            )
             raise AppException(
                 errors.InternalServerError, message="注册失败，请稍后重试"
             ) from None
 
-        logger.info(f"User {user.id} registered and logged in successfully")
+        logger.info(
+            "User {user_id} registered and logged in successfully",
+            event="auth.registration.succeeded",
+            user_id=str(user.id),
+        )
         return result
 
     async def logout(self, *, user_id: UUID | None, token: str | None) -> None:
@@ -129,9 +149,17 @@ class AuthService:
         with _auth_storage():
             deleted_count = await self._auth_cache.revoke_user_session(user_id, token)
         if deleted_count > 0:
-            logger.info(f"User {user_id} logged out successfully")
+            logger.info(
+                "User {user_id} logged out successfully",
+                event="auth.logout.succeeded",
+                user_id=str(user_id),
+            )
         else:
-            logger.warning(f"Logout failed: token not found, user_id: {user_id}")
+            logger.warning(
+                "Logout failed: session not found, user_id={user_id}",
+                event="auth.logout.session_not_found",
+                user_id=str(user_id),
+            )
 
     async def verify_token(self, token: str) -> UserDetailSchema:
         """先校验缓存会话，再从主库确认当前用户。缓存中的历史资料不参与授权或响应。"""
