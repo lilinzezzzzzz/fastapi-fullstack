@@ -59,7 +59,6 @@ async def test_application_database_lifecycle_supports_sqlite(
             db=DatabaseSettings(
                 type="sqlite",
                 database=str(path),
-                echo=False,
                 sqlite=SQLiteSettings(
                     busy_timeout_ms=2345,
                     allow_create=False,

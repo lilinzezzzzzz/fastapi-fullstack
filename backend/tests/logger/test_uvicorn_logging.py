@@ -7,12 +7,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from loguru import logger
+from sqlalchemy import text
 from uvicorn import Config
 
 import app.infra.logging as logging_module
+import app.main as app_module
 import libs.logger as logger_module
-from app.config import LogSettings
+from app.config import LogSettings, Settings, load_config
 from libs.logger import LogFormat, init_logger
+from tests.support.config import write_template
 
 LOG_CONFIG = str(
     Path(__file__).resolve().parents[2] / "entrypoints" / "uvicorn_logging.json"
@@ -53,8 +56,8 @@ def log_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> LogSettings
     settings = LogSettings(
         format=LogFormat.JSON,
         base_dir=tmp_path / "logs",
-        write_to_file=True,
-        write_to_console=False,
+        file_enabled=True,
+        console_enabled=False,
     )
     return settings
 
@@ -99,8 +102,8 @@ def test_uvicorn_bootstrap_can_use_console_only(
     log_settings: LogSettings,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    log_settings.write_to_file = False
-    log_settings.write_to_console = True
+    log_settings.file_enabled = False
+    log_settings.console_enabled = True
     Config("unused:app", log_config=LOG_CONFIG)
 
     logging.getLogger("uvicorn.error").info("console bootstrap")
@@ -124,8 +127,8 @@ def test_uvicorn_keeps_forwarding_after_lifespan_logger_initialization(
     init_logger(
         log_format=log_settings.format,
         base_log_dir=log_settings.base_dir,
-        write_to_file=log_settings.write_to_file,
-        write_to_console=log_settings.write_to_console,
+        file_enabled=log_settings.file_enabled,
+        console_enabled=log_settings.console_enabled,
     )
     source.info("after lifespan")
     logger.complete()
@@ -161,8 +164,8 @@ async def test_uvicorn_shutdown_logs_are_written_synchronously(
     init_logger(
         log_format=log_settings.format,
         base_log_dir=log_settings.base_dir,
-        write_to_file=log_settings.write_to_file,
-        write_to_console=log_settings.write_to_console,
+        file_enabled=log_settings.file_enabled,
+        console_enabled=log_settings.console_enabled,
     )
     logging.getLogger("uvicorn.error").info("before shutdown")
 
@@ -237,3 +240,67 @@ def test_pool_failure_uses_one_json_record(
     assert len(records) == 1
     assert records[0]["extra"]["logger_name"] == source.name
     assert records[0]["exception"]["type"] == "RuntimeError"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sql_logging_enabled", [True, False])
+@pytest.mark.parametrize("slow_query", [True, False])
+async def test_api_sql_statement_logs_follow_application_config(
+    sql_logging_enabled: bool,
+    slow_query: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    write_template(tmp_path, Path(LOG_CONFIG).parents[1])
+    config_path = tmp_path / "configs/app.toml"
+    config = config_path.read_text().replace('type = "postgresql"', 'type = "sqlite"')
+    config = config.replace('database = "fastapi_fullstack"', 'database = ":memory:"')
+    config = config.replace(
+        "slow_query_threshold_seconds = 0.5",
+        f"slow_query_threshold_seconds = {0.0 if slow_query else 60.0}",
+    )
+    if sql_logging_enabled:
+        config = config.replace(
+            "sql_statements_enabled = false", "sql_statements_enabled = true"
+        ).replace("file_enabled = false", 'file_enabled = true\nbase_dir = "logs"')
+        config = config.replace("debug = false", "debug = true")
+    config_path.write_text(config)
+    settings = load_config(tmp_path, Settings)
+    Config("unused:app", log_config=LOG_CONFIG)
+    monkeypatch.setattr(app_module, "init_async_redis", MagicMock())
+    monkeypatch.setattr(app_module, "close_async_redis", AsyncMock())
+    monkeypatch.setattr(app_module, "probe_connections", AsyncMock())
+    source = logging.getLogger("sqlalchemy.engine")
+    original_state = (source.handlers[:], source.level, source.propagate)
+    app = app_module.create_app(settings)
+
+    async with app_module.lifespan(app):
+        async with app_module.get_session() as session:
+            result = await session.execute(
+                text("SELECT :value AS log_probe"), {"value": "private-value"}
+            )
+            assert result.scalar_one() == "private-value"
+
+    captured = capsys.readouterr()
+    records = [json.loads(line)["record"] for line in captured.err.splitlines()]
+    statements = [record for record in records if "AS log_probe" in record["message"]]
+    assert len(statements) == int(sql_logging_enabled)
+    has_slow_warning = any(
+        record["message"].startswith("SLOW SQL (") for record in records
+    )
+    assert has_slow_warning is slow_query
+    if sql_logging_enabled:
+        assert statements[0]["level"]["name"] == "INFO"
+        assert statements[0]["extra"]["logger_name"].startswith("sqlalchemy.engine.")
+        file_records = _read_records(settings.log)
+        assert [
+            record["message"]
+            for record in file_records
+            if "AS log_probe" in record["message"]
+        ] == [statements[0]["message"]]
+    assert "private-value" not in captured.err
+    assert "AS log_probe" not in captured.out
+    assert "AS log_probe" not in caplog.text
+    assert (source.handlers, source.level, source.propagate) == original_state

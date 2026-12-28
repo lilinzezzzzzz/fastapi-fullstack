@@ -82,7 +82,7 @@ Ruff 的规则检查和格式化覆盖测试用例。用 `make -k check` 一次�
 - `BACKEND_CONFIG_DIR` 是唯一配置根，示例值 `./backend` 相对仓库根解析。也可给出外部绝对路径。
   目录中只使用 `configs/app.toml` 和 `.secrets`，两者分别只读挂载至容器应用根 /app。
   普通文件不可越界或共用 inode。凭据仅允许所有者读写及可选的组读，容器用户 `10001:10001` 必须可读。
-  使用受控交付的不可变目录，文件发生变化必须重新预检。部署关闭 debug 和 SQL 回显，仅用 JSON 控制台日志。
+  使用受控交付的不可变目录，文件发生变化必须重新预检。部署关闭 `debug` 和 `log.sql_statements_enabled`，仅用 JSON 控制台日志。
 - `BACKEND_IMAGE` 指定已构建镜像，使用受控的不可变版本。构建命令示例为
   `docker build -t fastapi-fullstack-backend:release-1 backend`。每容器一个 Uvicorn Worker，默认直接绑定 `127.0.0.1:8000`。
   `API_HOST`、`API_PORT` 只控制宿主机绑定。外部开放时另行提供访问控制和 TLS。

@@ -12,9 +12,10 @@
 | 字段 | 模板值 | 含义 |
 | --- | --- | --- |
 | `format` | `"json"` | 可选 `"text"` 供本地阅读 |
-| `write_to_console` | `true` | 输出到 stderr |
-| `write_to_file` | `false` | 向固定文件追加，应用不限制文件大小 |
+| `console_enabled` | `true` | 输出到 stderr |
+| `file_enabled` | `false` | 向固定文件追加，应用不限制文件大小 |
 | `base_dir` | 未设置 | 开启文件输出时必填。相对路径基于所属应用根解析 |
+| `sql_statements_enabled` | `false` | 启用后，API 将 `sqlalchemy.engine` 的 INFO 日志转发到当前 Loguru 输出目标 |
 
 至少启用一个输出目标。核心使用 `backend/`，HTTP 示例使用 `backend/examples/api/`。
 例如 `base_dir = "logs"` 分别对应 `backend/logs/` 和 `backend/examples/api/logs/`。
@@ -106,12 +107,16 @@ trace ID；进程启动和停止日志的 `record.extra.trace_id` 为 `-`。
 [log]
 format = "text"
 base_dir = "logs"
-write_to_file = true
-write_to_console = true
+file_enabled = true
+console_enabled = true
 ```
 
 重启本地应用后，在对应应用根执行 `tail -F logs/app.log`。调试结束后可关闭文件输出。
 长期运行时需配置轮转和磁盘告警。
+
+要查看 SQL 调试日志，在本地 `configs/app.toml` 的 `[log]` 下设置 `sql_statements_enabled = true`。
+每条记录按当前日志配置写入各启用的目标。已有配置需移除 `[db]` 下的 `echo` 字段。
+发布预检要求 `sql_statements_enabled` 为 `false`。
 
 ## Docker Compose
 
@@ -149,8 +154,8 @@ docker compose logs --no-log-prefix --since 10m api | grep -F '<trace-id>'
 [log]
 format = "json"
 base_dir = "/var/log/fastapi-fullstack"
-write_to_file = true
-write_to_console = false
+file_enabled = true
+console_enabled = false
 ```
 
 下面是与该目录对应的轮转规则。使用前确认同一文件只有一个轮转者，按写入速率与容量调整周期。

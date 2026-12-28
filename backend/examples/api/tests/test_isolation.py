@@ -16,7 +16,7 @@ db=10
 [otel]
 tracing_enabled = false
 [log]
-write_to_file = false
+file_enabled = false
 """
     isolated = tomllib.loads(isolated_config(data, 31234, 32345))
     assert isolated["db"]["host"] == "127.0.0.1"

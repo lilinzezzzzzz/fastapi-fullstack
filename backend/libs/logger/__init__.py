@@ -11,7 +11,7 @@ libs.logger - 统一的日志管理包
     init_logger(level="DEBUG")  # 默认只输出到控制台
 
     # 需要固定文件时由部署入口显式开启
-    init_logger(base_log_dir=Path("/var/log/myapp"), write_to_file=True)
+    init_logger(base_log_dir=Path("/var/log/myapp"), file_enabled=True)
 
     # 之后在任何地方使用
     logger.info("Application started")
@@ -59,8 +59,8 @@ def init_logger(
     timezone: TimezoneType = "UTC",
     enqueue: bool = True,
     log_format: LogFormat = LogFormat.TEXT,
-    write_to_file: bool = False,
-    write_to_console: bool = True,
+    file_enabled: bool = False,
+    console_enabled: bool = True,
 ) -> Logger:
     """
     初始化应用层 Logger。
@@ -70,8 +70,8 @@ def init_logger(
     :param timezone: 日志时区，支持时区字符串（如 "UTC", "Asia/Shanghai"）、ZoneInfo 对象或 datetime.timezone（如 datetime.UTC），默认 "UTC"
     :param enqueue: 是否使用异步队列写入
     :param log_format: 日志格式 (LogFormat.JSON 或 LogFormat.TEXT，默认 LogFormat.TEXT)
-    :param write_to_file: 是否写入固定文件 app.log
-    :param write_to_console: 是否输出到控制台
+    :param file_enabled: 是否写入固定文件 app.log
+    :param console_enabled: 是否输出到控制台
     :return: 初始化后的 Logger 实例
     """
     global _logger_manager, _logger
@@ -84,7 +84,7 @@ def init_logger(
         log_format=log_format,
     )
     _logger = _logger_manager.setup(
-        write_to_file=write_to_file, write_to_console=write_to_console
+        file_enabled=file_enabled, console_enabled=console_enabled
     )
 
     return _logger

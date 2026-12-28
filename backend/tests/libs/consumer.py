@@ -432,7 +432,7 @@ async def scheduler() -> None:
     from libs.logger import init_logger
     from libs.scheduler import ApsSchedulerManager
 
-    log = init_logger(enqueue=False, write_to_console=False)
+    log = init_logger(enqueue=False, console_enabled=False)
     manager = ApsSchedulerManager()
     manager.start()
     try:
@@ -458,7 +458,7 @@ async def grpc_channel() -> None:
     from libs.logger import init_logger
     from libs.utils.grpc import GrpcChannel
 
-    log = init_logger(enqueue=False, write_to_console=False)
+    log = init_logger(enqueue=False, console_enabled=False)
     owner = GrpcChannel("127.0.0.1", 1)
     try:
         first = owner.get_channel()

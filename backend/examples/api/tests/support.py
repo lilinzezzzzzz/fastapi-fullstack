@@ -128,7 +128,7 @@ def isolated_config(template: str, pg_port: int, redis_port: int) -> str:
             "socket_timeout_seconds": 3,
         }
         or config["otel"]["tracing_enabled"]
-        or config["log"]["write_to_file"]
+        or config["log"]["file_enabled"]
     ):
         raise ValueError("Unsafe example integration target")
     return template

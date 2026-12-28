@@ -161,12 +161,14 @@ def verify_release(release: dict[str, Any], rendered: dict[str, Any]) -> None:
         if hashlib.sha256(path.read_bytes()).hexdigest() != release[key]:
             raise PreflightError("发布摘要不匹配")
     config = load_config(root, Settings)
-    if config.db.type != "postgresql" or config.db.echo or config.debug:
-        raise PreflightError("部署要求 PostgreSQL 且关闭调试与 SQL 回显")
+    if config.db.type != "postgresql" or config.debug:
+        raise PreflightError("部署要求 PostgreSQL 且关闭调试")
+    if config.log.sql_statements_enabled:
+        raise PreflightError("部署要求关闭 SQL 语句日志")
     if (
         config.log.format.value != "json"
-        or config.log.write_to_file
-        or not config.log.write_to_console
+        or config.log.file_enabled
+        or not config.log.console_enabled
     ):
         raise PreflightError("部署要求仅输出 JSON 控制台日志")
     if (config.app.name, config.app.environment) != (

@@ -130,18 +130,19 @@ class AppSettings(_ConfigModel):
 class LogSettings(_ConfigModel):
     format: LogFormat
     base_dir: Path | None = None
-    write_to_file: bool
-    write_to_console: bool
+    file_enabled: bool
+    console_enabled: bool
+    sql_statements_enabled: bool = False
 
     @model_validator(mode="after")
     def validate_output(self) -> LogSettings:
         """校验日志至少有一个输出目标，且文件输出必须配置目录。"""
-        if not self.write_to_file and not self.write_to_console:
+        if not self.file_enabled and not self.console_enabled:
             raise ValueError(
-                "LOG_WRITE_TO_FILE and LOG_WRITE_TO_CONSOLE cannot both be false"
+                "log.file_enabled and log.console_enabled cannot both be false"
             )
-        if self.write_to_file and self.base_dir is None:
-            raise ValueError("LOG_BASE_DIR is required when LOG_WRITE_TO_FILE=true")
+        if self.file_enabled and self.base_dir is None:
+            raise ValueError("log.base_dir is required when log.file_enabled=true")
         return self
 
 
@@ -212,7 +213,6 @@ class DatabaseSettings(_ConfigModel):
     port: int | None = Field(default=None, gt=0, le=65535)
     username: str | None = Field(default=None, pattern=r"\S")
     database: str
-    echo: bool
     slow_query_threshold_seconds: float = Field(
         default=0.5,
         strict=True,

@@ -248,8 +248,6 @@ def mock_config():
         jwt=SimpleNamespace(algorithm="HS256"),
         access_token=SimpleNamespace(expire_seconds=3600),
     )
-    config.db = SimpleNamespace(echo=False)
-
     return config
 
 

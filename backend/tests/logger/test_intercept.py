@@ -54,7 +54,7 @@ def test_intercept_preserves_exception_in_single_json_line(tmp_path: Path) -> No
         base_log_dir=tmp_path,
         log_format=LogFormat.JSON,
         enqueue=False,
-    ).setup(write_to_file=True, write_to_console=False)
+    ).setup(file_enabled=True, console_enabled=False)
     source = logging.Logger("standard.exception")
     source.addHandler(InterceptHandler(logger))
 
@@ -90,7 +90,7 @@ def test_intercept_respects_sink_level(
         base_log_dir=tmp_path,
         log_format=LogFormat.JSON,
         enqueue=enqueue,
-    ).setup(write_to_file=True, write_to_console=True)
+    ).setup(file_enabled=True, console_enabled=True)
     source = logging.Logger("standard.verbose", level=logging.DEBUG)
     source.addHandler(InterceptHandler(logger))
 

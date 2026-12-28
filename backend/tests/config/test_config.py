@@ -80,8 +80,8 @@ _FIELD_PATHS: dict[str, tuple[str, str]] = {
     "APP_OPENAPI_PATH": ("app", "openapi_path"),
     "LOG_FORMAT": ("log", "format"),
     "LOG_BASE_DIR": ("log", "base_dir"),
-    "LOG_WRITE_TO_FILE": ("log", "write_to_file"),
-    "LOG_WRITE_TO_CONSOLE": ("log", "write_to_console"),
+    "LOG_FILE_ENABLED": ("log", "file_enabled"),
+    "LOG_CONSOLE_ENABLED": ("log", "console_enabled"),
     "OTEL_TRACING_ENABLED": ("otel", "tracing_enabled"),
     "OTEL_OPERATION_SPANS_ENABLED": ("otel", "operation_spans_enabled"),
     "OTEL_METRICS_ENABLED": ("otel", "metrics_enabled"),
@@ -98,7 +98,6 @@ _FIELD_PATHS: dict[str, tuple[str, str]] = {
     "DB_PORT": ("db", "port"),
     "DB_USERNAME": ("db", "username"),
     "DB_DATABASE": ("db", "database"),
-    "DB_ECHO": ("db", "echo"),
     "DB_READ_HOST": ("db.read_replica", "host"),
     "DB_READ_PORT": ("db.read_replica", "port"),
     "DB_READ_USERNAME": ("db.read_replica", "username"),
@@ -177,8 +176,8 @@ def _base_env_values() -> dict[str, str]:
         "APP_REDOC_PATH": "/redoc",
         "APP_OPENAPI_PATH": "/openapi.json",
         "LOG_FORMAT": "text",
-        "LOG_WRITE_TO_FILE": "false",
-        "LOG_WRITE_TO_CONSOLE": "true",
+        "LOG_FILE_ENABLED": "false",
+        "LOG_CONSOLE_ENABLED": "true",
         "OTEL_TRACING_ENABLED": "false",
         "OTEL_OPERATION_SPANS_ENABLED": "true",
         "OTEL_METRICS_ENABLED": "false",
@@ -195,7 +194,6 @@ def _base_env_values() -> dict[str, str]:
         "DB_PORT": "5432",
         "DB_USERNAME": "postgres",
         "DB_DATABASE": "app_test",
-        "DB_ECHO": "false",
         "REDIS_HOST": "dotenv-redis",
         "REDIS_PORT": "6379",
         "REDIS_DB": "0",
@@ -292,7 +290,6 @@ def test_slow_query_threshold_requires_finite_nonnegative_seconds(
             {
                 "type": "sqlite",
                 "database": ":memory:",
-                "echo": False,
                 "slow_query_threshold_seconds": value,
             }
         )
@@ -721,8 +718,8 @@ def test_log_output_config_values_are_loaded(tmp_path: Path) -> None:
     env_values.update(
         {
             "LOG_BASE_DIR": "/var/log/agent-backend",
-            "LOG_WRITE_TO_FILE": "false",
-            "LOG_WRITE_TO_CONSOLE": "true",
+            "LOG_FILE_ENABLED": "false",
+            "LOG_CONSOLE_ENABLED": "true",
         }
     )
     _write_app_config(env_path, env_values)
@@ -731,8 +728,16 @@ def test_log_output_config_values_are_loaded(tmp_path: Path) -> None:
     settings = _new_settings(env_path, secrets_path)
 
     assert settings.log.base_dir == Path("/var/log/agent-backend")
-    assert settings.log.write_to_file is False
-    assert settings.log.write_to_console is True
+    assert settings.log.file_enabled is False
+    assert settings.log.console_enabled is True
+    assert settings.log.sql_statements_enabled is False
+
+
+def test_database_settings_reject_removed_echo_field() -> None:
+    with pytest.raises(ValidationError, match=r"echo\s+Extra inputs are not permitted"):
+        DatabaseSettings.model_validate(
+            {"type": "sqlite", "database": ":memory:", "echo": False}
+        )
 
 
 def test_relative_log_base_dir_is_resolved_from_project_root(
@@ -745,7 +750,7 @@ def test_relative_log_base_dir_is_resolved_from_project_root(
     env_values.update(
         {
             "LOG_BASE_DIR": "logs",
-            "LOG_WRITE_TO_FILE": "true",
+            "LOG_FILE_ENABLED": "true",
         }
     )
     _write_app_config(env_path, env_values)
@@ -756,15 +761,16 @@ def test_relative_log_base_dir_is_resolved_from_project_root(
     assert settings.log.base_dir == tmp_path / "logs"
 
 
-def test_log_output_targets_must_be_explicit(tmp_path: Path) -> None:
+@pytest.mark.parametrize("field", ["console_enabled", "file_enabled"])
+def test_log_output_targets_must_be_explicit(tmp_path: Path, field: str) -> None:
     env_path = tmp_path / "app.toml"
     secrets_path = tmp_path / ".secrets"
     env_values = _base_env_values()
-    env_values.pop("LOG_WRITE_TO_FILE")
+    env_values.pop(f"LOG_{field.upper()}")
     _write_app_config(env_path, env_values)
     _write_env_file(secrets_path, _secret_values())
 
-    with pytest.raises(ValidationError, match=r"log\.write_to_file"):
+    with pytest.raises(ValidationError, match=rf"log\.{field}"):
         _new_settings(env_path, secrets_path)
 
 
@@ -772,13 +778,13 @@ def test_file_logging_requires_base_log_dir(tmp_path: Path) -> None:
     env_path = tmp_path / "app.toml"
     secrets_path = tmp_path / ".secrets"
     env_values = _base_env_values()
-    env_values["LOG_WRITE_TO_FILE"] = "true"
+    env_values["LOG_FILE_ENABLED"] = "true"
     _write_app_config(env_path, env_values)
     _write_env_file(secrets_path, _secret_values())
 
     with pytest.raises(
         ValidationError,
-        match="LOG_BASE_DIR is required when LOG_WRITE_TO_FILE=true",
+        match=r"log\.base_dir is required when log\.file_enabled=true",
     ):
         _new_settings(env_path, secrets_path)
 
@@ -789,8 +795,8 @@ def test_log_output_requires_at_least_one_target(tmp_path: Path) -> None:
     env_values = _base_env_values()
     env_values.update(
         {
-            "LOG_WRITE_TO_FILE": "false",
-            "LOG_WRITE_TO_CONSOLE": "false",
+            "LOG_FILE_ENABLED": "false",
+            "LOG_CONSOLE_ENABLED": "false",
         }
     )
     _write_app_config(env_path, env_values)
@@ -798,7 +804,7 @@ def test_log_output_requires_at_least_one_target(tmp_path: Path) -> None:
 
     with pytest.raises(
         ValidationError,
-        match="LOG_WRITE_TO_FILE and LOG_WRITE_TO_CONSOLE cannot both be false",
+        match=r"log\.file_enabled and log\.console_enabled cannot both be false",
     ):
         _new_settings(env_path, secrets_path)
 
@@ -984,7 +990,6 @@ def test_sqlite_does_not_require_network_database_fields() -> None:
     database = config_module.DatabaseSettings(
         type="sqlite",
         database=":memory:",
-        echo=False,
     )
     assert database.host is None
     assert database.port is None
@@ -998,7 +1003,6 @@ def test_sqlite_rejects_read_replica() -> None:
         config_module.DatabaseSettings(
             type="sqlite",
             database=":memory:",
-            echo=False,
             read_replica={"host": "replica.example"},
         )
 

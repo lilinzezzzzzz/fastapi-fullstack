@@ -107,16 +107,13 @@ class LoggerHandler:
             日志目录路径
         """
         if self.base_log_dir is None:
-            raise ValueError("base_log_dir is required when write_to_file=True")
+            raise ValueError("base_log_dir is required when file_enabled=True")
         return self.base_log_dir
 
     def setup(
-        self, *, write_to_file: bool = False, write_to_console: bool = True
+        self, *, file_enabled: bool = False, console_enabled: bool = True
     ) -> loguru.Logger:
-        """
-        应用配置并初始化系统日志。
-        注意：setup 不再接收配置参数，而是使用 __init__ 中保存的属性。
-        """
+        """应用初始化时保存的日志配置，并启用指定的输出目标。"""
         self._logger.remove()
 
         # 根据时区配置挂载 patcher，统一日志内容中的时间与关联字段。
@@ -126,7 +123,7 @@ class LoggerHandler:
         )
 
         # Console 输出
-        if write_to_console:
+        if console_enabled:
             self._logger.add(
                 sink=sys.stderr,
                 level=self.level,
@@ -138,7 +135,7 @@ class LoggerHandler:
             )
 
         # File 输出 (System Log)
-        if write_to_file:
+        if file_enabled:
             log_dir = self._get_log_dir()
             self._ensure_dir(log_dir)
             # 应用只向固定文件追加日志，不负责 rotation、retention 和 compression。
